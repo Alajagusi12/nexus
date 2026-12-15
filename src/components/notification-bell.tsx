@@ -1,153 +1,102 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Bell, Check, MessageSquare } from "lucide-react";
+import { Bell, Check } from "lucide-react";
 import Link from "next/link";
 
-type Notification = {
-  id: string;
-  type: string;
-  title: string;
-  body: string | null;
-  link: string | null;
-  read: boolean;
-  createdAt: string;
-};
+type Notification = { id: string; type: string; title: string; body: string | null; link: string | null; read: boolean; createdAt: string };
+
+function timeAgo(date: string) {
+  const s = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const popupRef = useRef<HTMLDivElement>(null);
+  const [items, setItems] = useState<Notification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
 
   async function load() {
     try {
       const res = await fetch("/api/notifications", { cache: "no-store" });
       const data = await res.json();
-      setNotifications(data.notifications || []);
-      setUnreadCount(data.unreadCount || 0);
-    } catch (err) {
-      // silent
-    }
+      setItems(data.notifications || []);
+      setUnread(data.unreadCount || 0);
+    } catch {}
   }
 
   useEffect(() => {
     load();
-    const interval = setInterval(load, 10000);
-    return () => clearInterval(interval);
+    const id = setInterval(load, 10000);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (popupRef.current && !popupRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    if (open) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
   async function markAllRead() {
-    await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markAllRead: true }),
-    });
+    await fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ markAllRead: true }) }).catch(() => {});
     load();
   }
 
-  function timeAgo(date: string) {
-    const seconds = Math.floor(
-      (new Date().getTime() - new Date(date).getTime()) / 1000
-    );
-    if (seconds < 60) return "just now";
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-    return `${Math.floor(seconds / 86400)}d ago`;
-  }
-
   return (
-    <div className="relative" ref={popupRef}>
-      <button
-        onClick={() => setOpen(!open)}
-        className="relative p-2 rounded-lg hover:bg-foreground/5 transition"
-      >
-        <Bell className="w-5 h-5 text-muted" />
-        {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-blue-500 text-white text-[10px] font-bold">
-            {unreadCount > 9 ? "9+" : unreadCount}
-          </span>
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen(!open)} aria-label="Notifications" className="relative w-9 h-9 rounded-lg hover:bg-foreground/[0.06] transition-colors flex items-center justify-center text-muted hover:text-foreground">
+        <Bell className="w-[18px] h-[18px]" />
+        {unread > 0 && (
+          <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-semibold flex items-center justify-center">{unread > 9 ? "9+" : unread}</span>
         )}
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            className="absolute right-0 top-full mt-2 w-96 rounded-2xl border border-border bg-card shadow-2xl overflow-hidden z-50"
-          >
-            <div className="flex items-center justify-between p-4 border-b border-border">
-              <h3 className="font-semibold">Notifications</h3>
-              {unreadCount > 0 && (
-                <button
-                  onClick={markAllRead}
-                  className="text-xs text-blue-500 hover:text-blue-400 flex items-center gap-1"
-                >
-                  <Check className="w-3 h-3" />
-                  Mark all read
-                </button>
-              )}
-            </div>
-
-            <div className="max-h-96 overflow-y-auto">
-              {notifications.length === 0 ? (
-                <div className="text-center py-12 text-muted text-sm">
-                  <Bell className="w-10 h-10 mx-auto mb-3 opacity-20" />
-                  No notifications yet
-                </div>
-              ) : (
-                notifications.map((n) => (
-                  <Link
-                    key={n.id}
-                    href={n.link || "#"}
-                    onClick={() => setOpen(false)}
-                    className={`block p-4 border-b border-border/40 hover:bg-foreground/5 transition ${
-                      !n.read ? "bg-blue-500/5" : ""
-                    }`}
-                  >
-                    <div className="flex gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center flex-shrink-0">
-                        <MessageSquare className="w-4 h-4 text-blue-500" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">
-                          {n.title}
-                        </p>
-                        {n.body && (
-                          <p className="text-xs text-muted mt-0.5 truncate">
-                            {n.body}
-                          </p>
-                        )}
-                        <p className="text-[10px] text-muted mt-1">
-                          {timeAgo(n.createdAt)}
-                        </p>
-                      </div>
-                      {!n.read && (
-                        <div className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0 mt-2" />
-                      )}
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl overflow-hidden z-50">
+          <div className="flex items-center justify-between px-4 h-12 border-b border-border">
+            <h3 className="text-[14px] font-semibold !tracking-normal !text-[14px]">Notifications</h3>
+            {unread > 0 && (
+              <button onClick={markAllRead} className="text-[12px] font-medium text-emerald-600 hover:text-emerald-700 flex items-center gap-1">
+                <Check className="w-3 h-3" /> Mark all read
+              </button>
+            )}
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            {items.length === 0 ? (
+              <div className="py-12 text-center text-[13px] text-muted">
+                <Bell className="w-6 h-6 mx-auto mb-2 opacity-40" />
+                You&apos;re all caught up
+              </div>
+            ) : (
+              items.map((n) => {
+                const body = (
+                  <>
+                    <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${n.read ? "bg-transparent" : "bg-emerald-600"}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-medium truncate">{n.title}</p>
+                      {n.body && <p className="text-[12px] text-muted truncate mt-0.5">{n.body}</p>}
+                      <p className="text-[11px] text-muted mt-1">{timeAgo(n.createdAt)}</p>
                     </div>
-                  </Link>
-                ))
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                  </>
+                );
+                const cls = `flex gap-3 px-4 py-3 border-b border-border/60 last:border-0 hover:bg-foreground/[0.04] transition-colors ${n.read ? "" : "bg-emerald-600/[0.04]"}`;
+                return n.link ? (
+                  <Link key={n.id} href={n.link} onClick={() => setOpen(false)} className={cls}>{body}</Link>
+                ) : (
+                  <div key={n.id} className={cls}>{body}</div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

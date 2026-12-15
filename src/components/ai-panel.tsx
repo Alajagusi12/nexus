@@ -165,7 +165,7 @@ export function AIPanel({ conversationId, conversationName, onClose }: Props) {
       if (trimmed.startsWith("- ")) {
         return (
           <div key={i} className="flex gap-2 text-sm text-foreground/80 mb-1">
-            <span className="text-blue-500 flex-shrink-0">•</span>
+            <span className="text-emerald-600 flex-shrink-0">•</span>
             <span>{trimmed.slice(2)}</span>
           </div>
         );
@@ -176,7 +176,7 @@ export function AIPanel({ conversationId, conversationName, onClose }: Props) {
       if (numMatch) {
         return (
           <div key={i} className="flex gap-2 text-sm text-foreground/80 mb-1">
-            <span className="text-blue-500 font-medium flex-shrink-0">
+            <span className="text-emerald-600 font-medium flex-shrink-0">
               {numMatch[1]}.
             </span>
             <span>{numMatch[2]}</span>
@@ -214,11 +214,11 @@ export function AIPanel({ conversationId, conversationName, onClose }: Props) {
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: 400, opacity: 0 }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="fixed md:relative right-0 top-0 h-full w-full md:w-96 border-l border-border bg-background flex flex-col z-50 md:z-0 shadow-2xl md:shadow-none"
+        className="fixed md:relative right-0 top-0 h-full w-full md:w-96 border-l border-border bg-background flex flex-col z-50 md:z-0 shadow-xl md:shadow-none"
       >
         <header className="flex items-center justify-between p-4 border-b border-border flex-shrink-0">
           <h3 className="font-semibold flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-blue-500" />
+            <Sparkles className="w-4 h-4 text-emerald-600" />
             AI Assistant
           </h3>
           <button
@@ -264,7 +264,7 @@ export function AIPanel({ conversationId, conversationName, onClose }: Props) {
             <>
               {loadingSummary && (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-blue-500 mb-3" />
+                  <Loader2 className="w-6 h-6 animate-spin text-emerald-600 mb-3" />
                   <p className="text-sm text-muted">
                     Reading the conversation...
                   </p>
@@ -310,7 +310,7 @@ export function AIPanel({ conversationId, conversationName, onClose }: Props) {
             <>
               {loadingItems && (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-blue-500 mb-3" />
+                  <Loader2 className="w-6 h-6 animate-spin text-emerald-600 mb-3" />
                   <p className="text-sm text-muted">
                     Finding action items...
                   </p>
@@ -366,7 +366,7 @@ export function AIPanel({ conversationId, conversationName, onClose }: Props) {
                           className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition ${
                             created
                               ? "bg-green-500/10 text-green-500 border border-green-500/30"
-                              : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-500 hover:to-indigo-500"
+                              : "bg-emerald-600 text-white hover:from-blue-500 hover:to-indigo-500"
                           } disabled:opacity-60`}
                         >
                           {creating ? (

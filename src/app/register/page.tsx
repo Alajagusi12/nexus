@@ -3,11 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  Mail, Lock, User, Eye, EyeOff, Loader2, ArrowRight,
-  MessageSquare, Video, FileText, CheckSquare, Zap, ShieldCheck, AlertCircle
-} from "lucide-react";
+import { Mail, Lock, User, Eye, EyeOff, Loader2, ArrowRight, AlertCircle, Check } from "lucide-react";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -16,236 +12,121 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const passwordStrength = (() => {
-    const p = form.password;
-    if (!p) return 0;
-    let score = 0;
-    if (p.length >= 6) score++;
-    if (p.length >= 10) score++;
-    if (/[A-Z]/.test(p)) score++;
-    if (/[0-9]/.test(p)) score++;
-    if (/[^A-Za-z0-9]/.test(p)) score++;
-    return score;
-  })();
-
-  const strengthLabels = ["", "Very weak", "Weak", "Fair", "Good", "Strong"];
-  const strengthColors = [
-    "",
-    "bg-red-500",
-    "bg-orange-500",
-    "bg-yellow-500",
-    "bg-emerald-500",
-    "bg-emerald-500",
-  ];
+  const p = form.password;
+  const strength = !p ? 0 : [p.length >= 6, p.length >= 10, /[A-Z]/.test(p), /[0-9]/.test(p), /[^A-Za-z0-9]/.test(p)].filter(Boolean).length;
+  const labels = ["", "Very weak", "Weak", "Fair", "Good", "Strong"];
+  const colors = ["", "bg-red-500", "bg-orange-500", "bg-yellow-500", "bg-emerald-500", "bg-emerald-600"];
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
-
     try {
       const res = await fetch("/api/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-
       const data = await res.json();
-
       if (!res.ok) {
         setError(data.error || "Something went wrong");
         setLoading(false);
         return;
       }
-
       router.push("/login");
-    } catch (err) {
+    } catch {
       setError("Network error. Please try again.");
       setLoading(false);
     }
   }
 
-  const features = [
-    { icon: MessageSquare, text: "Real-time team chat" },
-    { icon: Video, text: "HD video calls" },
-    { icon: FileText, text: "Collaborative documents" },
-    { icon: CheckSquare, text: "Task management" },
-  ];
+  const points = ["Free to start, no credit card", "Invite your team in seconds", "Chat, tasks and documents in one place"];
+  const inputClass = "w-full h-11 pl-10 rounded-lg border border-border bg-background text-[14px] placeholder:text-muted focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 transition";
 
   return (
     <main className="min-h-screen bg-background flex">
-      
-      {/* ===================== LEFT PANEL (Branding) ===================== */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-slate-950 overflow-hidden flex-col justify-between p-12">
-        
-        {/* Animated Background Orbs */}
-        <motion.div 
-          animate={{ scale: [1, 1.2, 1], opacity: [0.15, 0.3, 0.15] }} 
-          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-0 left-0 w-[600px] h-[600px] bg-emerald-500 rounded-full blur-[120px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" 
-        />
-        <motion.div 
-          animate={{ scale: [1, 1.3, 1], opacity: [0.1, 0.2, 0.1] }} 
-          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-          className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-teal-500 rounded-full blur-[100px] translate-x-1/3 translate-y-1/3 pointer-events-none" 
-        />
-
-        {/* Logo */}
-        <div className="relative z-10 flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2 group">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 group-hover:scale-105 transition-transform">
-              <Zap className="w-5 h-5 fill-current" />
-            </div>
-            <span className="text-2xl font-bold tracking-tight text-white">Nexus</span>
-          </Link>
-        </div>
-
-        {/* Hero Text & Features */}
-        <div className="relative z-10 max-w-md">
-          <motion.h1 
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-            className="text-4xl md:text-5xl font-bold tracking-tight text-white leading-[1.1] mb-6"
-          >
-            Everything your team needs, <br />
-            <span className="text-emerald-400">in one place.</span>
-          </motion.h1>
-          
-          <motion.p 
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
-            className="text-slate-400 text-[15px] leading-relaxed mb-8"
-          >
-            Join thousands of teams already using Nexus to move faster, stay aligned, and ship better work.
-          </motion.p>
-
-          <div className="space-y-4">
-            {features.map((f, i) => (
-              <motion.div
-                key={f.text}
-                initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 + (i * 0.1), duration: 0.5 }}
-                className="flex items-center gap-3"
-              >
-                <div className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/10 flex items-center justify-center flex-shrink-0">
-                  <f.icon className="w-4 h-4 text-emerald-400" />
-                </div>
-                <span className="text-slate-300 text-[14px] font-medium">{f.text}</span>
-              </motion.div>
+      <div className="hidden lg:flex lg:w-[46%] bg-zinc-950 text-white flex-col justify-between p-12 relative overflow-hidden">
+        <div className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:44px_44px]" />
+        <Link href="/" className="relative flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center font-semibold">N</span>
+          <span className="text-[18px] font-semibold tracking-tight">Nexus</span>
+        </Link>
+        <div className="relative max-w-md">
+          <h1 className="text-4xl font-semibold leading-[1.1] !text-white">Create your team&apos;s workspace</h1>
+          <p className="mt-4 text-zinc-400 text-[15px] leading-relaxed">Everything your team needs to communicate and ship, in one place.</p>
+          <ul className="mt-8 space-y-3.5">
+            {points.map((t) => (
+              <li key={t} className="flex items-center gap-3 text-[14px] text-zinc-300">
+                <span className="w-5 h-5 rounded-full bg-emerald-600/20 text-emerald-400 flex items-center justify-center flex-shrink-0"><Check className="w-3 h-3" /></span>
+                {t}
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
-
-        {/* Footer */}
-        <div className="relative z-10 flex items-center justify-between text-[12px] text-slate-500">
-          <p>© {new Date().getFullYear()} Nexus. All rights reserved.</p>
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4" /> Secure Registration
-          </div>
-        </div>
+        <p className="relative text-[12px] text-zinc-500">© {new Date().getFullYear()} Nexus</p>
       </div>
 
-      {/* ===================== RIGHT PANEL (Form) ===================== */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 relative">
-        
-        {/* Mobile Logo */}
-        <div className="absolute top-8 left-8 lg:hidden flex items-center gap-2">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center">
-              <Zap className="w-4 h-4 fill-current" />
-            </div>
-            <span className="text-xl font-bold text-foreground">Nexus</span>
+      <div className="flex-1 flex items-center justify-center p-6">
+        <div className="w-full max-w-[380px]">
+          <Link href="/" className="lg:hidden flex items-center gap-2.5 mb-10">
+            <span className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-semibold">N</span>
+            <span className="text-[17px] font-semibold tracking-tight">Nexus</span>
           </Link>
-        </div>
+          <h2 className="text-2xl font-semibold">Create your account</h2>
+          <p className="mt-1.5 text-muted text-[14px]">Get started in under a minute.</p>
 
-        <motion.div
-          initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}
-          className="w-full max-w-[400px]"
-        >
-          <div className="mb-8">
-            <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground mb-2">Create your account</h2>
-            <p className="text-muted text-[14px]">Start your 30-day free trial. No credit card required.</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Name */}
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
             <div>
-              <label className="block text-[13px] font-medium text-foreground mb-2">Full name</label>
+              <label className="block text-[13px] font-medium mb-2">Full name</label>
               <div className="relative">
                 <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-                <input
-                  type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required
-                  className="w-full h-11 pl-10 pr-4 rounded-xl border border-border bg-card text-[14px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all"
-                  placeholder="John Doe"
-                />
+                <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${inputClass} pr-4`} placeholder="Your full name" />
               </div>
             </div>
-
-            {/* Email */}
             <div>
-              <label className="block text-[13px] font-medium text-foreground mb-2">Email address</label>
+              <label className="block text-[13px] font-medium mb-2">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-                <input
-                  type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required
-                  className="w-full h-11 pl-10 pr-4 rounded-xl border border-border bg-card text-[14px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all"
-                  placeholder="you@example.com"
-                />
+                <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={`${inputClass} pr-4`} placeholder="you@company.com" />
               </div>
             </div>
-
-            {/* Password */}
             <div>
-              <label className="block text-[13px] font-medium text-foreground mb-2">Password</label>
+              <label className="block text-[13px] font-medium mb-2">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-                <input
-                  type={showPassword ? "text" : "password"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={6}
-                  className="w-full h-11 pl-10 pr-12 rounded-xl border border-border bg-card text-[14px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all"
-                  placeholder="At least 6 characters"
-                />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-foreground transition p-1">
+                <input type={showPassword ? "text" : "password"} required minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={`${inputClass} pr-11`} placeholder="At least 6 characters" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-foreground transition-colors" aria-label="Toggle password visibility">
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-
-              {/* Password strength */}
-              {form.password && (
-                <div className="mt-3 bg-foreground/[0.02] p-3 rounded-lg border border-border/50">
-                  <div className="flex gap-1 mb-2">
+              {p && (
+                <div className="mt-2.5">
+                  <div className="flex gap-1">
                     {[1, 2, 3, 4, 5].map((i) => (
-                      <div key={i} className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${i <= passwordStrength ? strengthColors[passwordStrength] : "bg-foreground/[0.08]"}`} />
+                      <span key={i} className={`h-1 flex-1 rounded-full ${i <= strength ? colors[strength] : "bg-foreground/10"}`} />
                     ))}
                   </div>
-                  <p className="text-[11px] font-medium text-muted">
-                    Password strength: <span className={`font-bold ${passwordStrength >= 4 ? "text-emerald-500" : passwordStrength >= 2 ? "text-yellow-500" : "text-red-500"}`}>{strengthLabels[passwordStrength]}</span>
-                  </p>
+                  <p className="mt-1.5 text-[12px] text-muted">{labels[strength]}</p>
                 </div>
               )}
             </div>
 
-            {/* Error */}
-            <AnimatePresence>
-              {error && (
-                <motion.div initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -10, height: 0 }} className="rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 px-4 py-3 text-[13px] font-medium flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {error && (
+              <div className="rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 px-3.5 py-3 text-[13px] flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+              </div>
+            )}
 
-            {/* Submit */}
-            <button type="submit" disabled={loading} className="w-full h-11 rounded-xl bg-emerald-500 text-white font-semibold text-[14px] hover:bg-emerald-600 transition shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 group mt-2">
-              {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating account...</> : <>Create account <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" /></>}
+            <button type="submit" disabled={loading} className="w-full h-11 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-[14px] transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+              {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating account</> : <>Create account <ArrowRight className="w-4 h-4" /></>}
             </button>
-
-            {/* Terms */}
-            <p className="text-[11px] text-muted text-center leading-relaxed pt-2">
-              By signing up, you agree to our <a href="#" className="text-foreground font-medium hover:underline">Terms</a> and <a href="#" className="text-foreground font-medium hover:underline">Privacy Policy</a>.
-            </p>
-
-            {/* Login link */}
-            <p className="text-center text-[13px] text-muted border-t border-border/50 pt-5">
-              Already have an account? <Link href="/login" className="font-semibold text-emerald-500 hover:text-emerald-600 transition">Sign in</Link>
-            </p>
           </form>
-        </motion.div>
+
+          <p className="mt-8 text-center text-[13px] text-muted">
+            Already have an account?{" "}
+            <Link href="/login" className="font-medium text-emerald-600 hover:text-emerald-700">Sign in</Link>
+          </p>
+        </div>
       </div>
     </main>
   );

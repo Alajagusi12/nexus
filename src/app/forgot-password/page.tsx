@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { Mail, Loader2, ArrowLeft, Check } from "lucide-react";
+import { Mail, Loader2, ArrowLeft, Check, AlertCircle } from "lucide-react";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -16,27 +15,20 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setLoading(true);
     setError("");
-
     try {
       const res = await fetch("/api/auth/forgot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-
       const data = await res.json();
-
       if (!res.ok) {
         setError(data.error || "Something went wrong");
-        setLoading(false);
         return;
       }
-
       setSent(true);
-      if (data.resetLink) {
-        setResetLink(data.resetLink);
-      }
-    } catch (err) {
+      if (data.resetLink) setResetLink(data.resetLink);
+    } catch {
       setError("Something went wrong");
     } finally {
       setLoading(false);
@@ -44,109 +36,47 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0F1E] flex items-center justify-center p-6">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md"
-      >
-        <Link
-          href="/login"
-          className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition mb-8"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to sign in
+    <main className="min-h-screen bg-background flex items-center justify-center p-6">
+      <div className="w-full max-w-[380px]">
+        <Link href="/login" className="inline-flex items-center gap-2 text-[13px] text-muted hover:text-foreground transition-colors mb-10">
+          <ArrowLeft className="w-4 h-4" /> Back to sign in
         </Link>
 
-        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-8">
-          {sent ? (
-            <div className="text-center">
-              <div className="w-14 h-14 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center mx-auto mb-5">
-                <Check className="w-6 h-6 text-green-500" />
+        {sent ? (
+          <div>
+            <span className="w-11 h-11 rounded-full bg-emerald-600/10 text-emerald-600 flex items-center justify-center mb-5"><Check className="w-5 h-5" /></span>
+            <h1 className="text-2xl font-semibold">Check your email</h1>
+            <p className="mt-2 text-[14px] text-muted leading-relaxed">If an account exists for {email}, a reset link is on its way.</p>
+            {resetLink && (
+              <Link href={resetLink} className="mt-6 flex h-11 items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[14px] font-medium transition-colors">
+                Reset password now
+              </Link>
+            )}
+          </div>
+        ) : (
+          <div>
+            <h1 className="text-2xl font-semibold">Forgot your password?</h1>
+            <p className="mt-2 text-[14px] text-muted">Enter your email and we&apos;ll send you a reset link.</p>
+            <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+              <div>
+                <label className="block text-[13px] font-medium mb-2">Email</label>
+                <div className="relative">
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="w-full h-11 pl-10 pr-4 rounded-lg border border-border bg-background text-[14px] placeholder:text-muted focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 transition" />
+                </div>
               </div>
-              <h1 className="text-xl font-semibold mb-2">Check your email</h1>
-              <p className="text-sm text-slate-400 mb-6">
-                If an account exists for <strong>{email}</strong>, we&apos;ve
-                sent a password reset link.
-              </p>
-
-              {resetLink && (
-                <div className="rounded-xl bg-blue-500/10 border border-blue-500/20 p-4 text-left mb-6">
-                  <p className="text-xs text-blue-300 font-medium mb-2">
-                    DEMO MODE — Email not configured yet
-                  </p>
-                  <p className="text-xs text-slate-400 mb-3">
-                    Click this link to reset your password:
-                  </p>
-                  <Link
-                    href={resetLink}
-                    className="text-xs text-blue-400 hover:text-blue-300 break-all underline"
-                  >
-                    {resetLink}
-                  </Link>
+              {error && (
+                <div className="rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 px-3.5 py-3 text-[13px] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
                 </div>
               )}
-
-              <Link
-                href="/login"
-                className="inline-block text-sm text-blue-500 hover:text-blue-400 transition"
-              >
-                Return to sign in
-              </Link>
-            </div>
-          ) : (
-            <>
-              <h1 className="text-2xl font-semibold tracking-tight mb-2">
-                Forgot password?
-              </h1>
-              <p className="text-sm text-slate-400 mb-8">
-                Enter your email and we&apos;ll send you a reset link.
-              </p>
-
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-slate-300">
-                    Email
-                  </label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      autoFocus
-                      className="w-full rounded-xl border border-white/[0.06] bg-white/[0.02] pl-10 pr-4 py-3 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
-                      placeholder="you@example.com"
-                    />
-                  </div>
-                </div>
-
-                {error && (
-                  <div className="rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-2.5 text-sm">
-                    {error}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 font-semibold hover:from-blue-500 hover:to-indigo-500 transition disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Sending...
-                    </>
-                  ) : (
-                    "Send reset link"
-                  )}
-                </button>
-              </form>
-            </>
-          )}
-        </div>
-      </motion.div>
-    </div>
+              <button type="submit" disabled={loading} className="w-full h-11 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-[14px] transition-colors disabled:opacity-60 flex items-center justify-center gap-2">
+                {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending</> : "Send reset link"}
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+    </main>
   );
 }

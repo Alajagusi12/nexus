@@ -1,38 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  ChevronDown,
-  Plus,
-  Check,
-  Building2,
-  Loader2,
-  X,
-  Settings as SettingsIcon,
-} from "lucide-react";
+import { ChevronsUpDown, Plus, Check, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
-type Workspace = {
-  id: string;
-  name: string;
-  slug: string;
-  image: string | null;
-  role: string;
-  memberCount: number;
-};
+type Workspace = { id: string; name: string; slug: string; image: string | null; role: string; memberCount: number };
+
+function Badge({ w, size = 28 }: { w: Workspace; size?: number }) {
+  return (
+    <span style={{ width: size, height: size }} className="rounded-md bg-emerald-600 text-white flex items-center justify-center text-[12px] font-semibold flex-shrink-0 overflow-hidden">
+      {w.image ? <img src={w.image} alt="" className="w-full h-full object-cover" /> : w.name[0]?.toUpperCase()}
+    </span>
+  );
+}
 
 export function WorkspaceSwitcher() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [switching, setSwitching] = useState<string | null>(null);
-
   const [showCreate, setShowCreate] = useState(false);
-  const [newName, setNewName] = useState("");
+  const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
 
   async function load() {
@@ -43,11 +31,7 @@ export function WorkspaceSwitcher() {
         setWorkspaces(data.workspaces);
         setCurrentId(data.currentId);
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+    } catch {}
   }
 
   useEffect(() => {
@@ -61,52 +45,26 @@ export function WorkspaceSwitcher() {
     }
     setSwitching(id);
     try {
-      const res = await fetch("/api/workspaces/switch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId: id }),
-      });
-      if (res.ok) {
-        setCurrentId(id);
-        setOpen(false);
-        toast.success("Workspace switched");
-        setTimeout(() => {
-          window.location.href = "/dashboard";
-        }, 200);
-      } else {
-        toast.error("Failed to switch");
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to switch");
-    } finally {
+      const res = await fetch("/api/workspaces/switch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId: id }) });
+      if (!res.ok) throw new Error();
+      window.location.href = "/dashboard";
+    } catch {
+      toast.error("Failed to switch workspace");
       setSwitching(null);
     }
   }
 
-  async function createWorkspace(e: React.FormEvent) {
+  async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!newName.trim() || creating) return;
-
+    if (!name.trim() || creating) return;
     setCreating(true);
     try {
-      const res = await fetch("/api/workspaces", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName.trim() }),
-      });
-      if (!res.ok) throw new Error("Failed");
-
+      const res = await fetch("/api/workspaces", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
+      if (!res.ok) throw new Error();
       const created = await res.json();
-      setNewName("");
-      setShowCreate(false);
-      setOpen(false);
       toast.success("Workspace created");
-
       await switchTo(created.id);
-      await load();
-    } catch (err) {
-      console.error(err);
+    } catch {
       toast.error("Failed to create workspace");
     } finally {
       setCreating(false);
@@ -117,193 +75,53 @@ export function WorkspaceSwitcher() {
 
   return (
     <div className="relative">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-foreground/5 transition text-left group"
-      >
-        <div className="w-7 h-7 rounded-md bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0">
-          <Building2 className="w-3.5 h-3.5 text-white" />
-        </div>
-        <div className="flex-1 min-w-0">
-          {loading || !current ? (
-            <div className="h-3.5 rounded bg-foreground/5 w-24 animate-pulse" />
-          ) : (
-            <>
-              <p className="text-sm font-medium truncate leading-tight">
-                {current.name}
-              </p>
-              <p className="text-[10px] text-muted leading-tight mt-0.5">
-                {current.memberCount}{" "}
-                {current.memberCount === 1 ? "member" : "members"}
-              </p>
-            </>
-          )}
-        </div>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-muted flex-shrink-0 transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-        />
+      <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-foreground/[0.05] transition-colors text-left">
+        {current ? <Badge w={current} /> : <span className="w-7 h-7 rounded-md bg-foreground/10" />}
+        <span className="flex-1 min-w-0">
+          <span className="block text-[13px] font-semibold truncate">{current?.name || "Workspace"}</span>
+          {current && <span className="block text-[11px] text-muted">{current.memberCount} {current.memberCount === 1 ? "member" : "members"}</span>}
+        </span>
+        <ChevronsUpDown className="w-4 h-4 text-muted flex-shrink-0" />
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <>
-            <div
-              className="fixed inset-0 z-40"
-              onClick={() => setOpen(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, y: -6, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.97 }}
-              transition={{ duration: 0.12 }}
-              className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-border bg-card shadow-2xl z-50 overflow-hidden"
-            >
-              <div className="max-h-72 overflow-y-auto py-1">
-                {workspaces.map((w) => (
-                  <button
-                    key={w.id}
-                    onClick={() => switchTo(w.id)}
-                    disabled={switching === w.id}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 hover:bg-foreground/5 transition text-left disabled:opacity-50"
-                  >
-                    <div className="w-7 h-7 rounded-md bg-foreground/5 border border-border flex items-center justify-center flex-shrink-0 text-[10px] font-semibold">
-                      {w.name[0]?.toUpperCase() || "W"}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate leading-tight">
-                        {w.name}
-                      </p>
-                      <p className="text-[10px] text-muted leading-tight mt-0.5">
-                        {w.memberCount}{" "}
-                        {w.memberCount === 1 ? "member" : "members"} •{" "}
-                        {w.role.toLowerCase()}
-                      </p>
-                    </div>
-                    {switching === w.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-muted flex-shrink-0" />
-                    ) : w.id === currentId ? (
-                      <Check className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />
-                    ) : null}
-                  </button>
-                ))}
-              </div>
-
-              <div className="border-t border-border p-1">
-                <button
-                  onClick={() => {
-                    setShowCreate(true);
-                    setOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-foreground/5 transition text-left"
-                >
-                  <div className="w-7 h-7 rounded-md bg-foreground/5 border border-border border-dashed flex items-center justify-center flex-shrink-0">
-                    <Plus className="w-3.5 h-3.5 text-muted" />
-                  </div>
-                  <span className="text-sm font-medium">
-                    Create workspace
-                  </span>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 right-0 top-full mt-1.5 min-w-[240px] rounded-xl border border-border bg-background shadow-xl z-50 p-1.5">
+            <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Workspaces</p>
+            <div className="max-h-64 overflow-y-auto">
+              {workspaces.map((w) => (
+                <button key={w.id} onClick={() => switchTo(w.id)} className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-foreground/[0.05] text-left transition-colors">
+                  <Badge w={w} size={24} />
+                  <span className="flex-1 min-w-0 text-[13px] font-medium truncate">{w.name}</span>
+                  {switching === w.id ? <Loader2 className="w-4 h-4 animate-spin text-muted" /> : w.id === currentId ? <Check className="w-4 h-4 text-emerald-600" /> : null}
                 </button>
-
-                <a
-                  href="/dashboard/workspace"
-                  onClick={() => setOpen(false)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-foreground/5 transition text-left"
-                >
-                  <div className="w-7 h-7 rounded-md bg-foreground/5 border border-border flex items-center justify-center flex-shrink-0">
-                    <SettingsIcon className="w-3.5 h-3.5 text-muted" />
-                  </div>
-                  <span className="text-sm font-medium">
-                    Workspace settings
-                  </span>
-                </a>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showCreate && (
-          <div
-            className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-end md:items-center justify-center"
-            onClick={() => !creating && setShowCreate(false)}
-          >
-            <motion.div
-              initial={{ y: 300, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 300, opacity: 0 }}
-              transition={{ type: "spring", damping: 30, stiffness: 300 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full md:max-w-md rounded-t-3xl md:rounded-2xl border border-border bg-card shadow-2xl"
-            >
-              <div className="md:hidden flex justify-center pt-3 pb-1">
-                <div className="w-10 h-1 rounded-full bg-muted/40" />
-              </div>
-
-              <div className="flex items-center justify-between p-4 border-b border-border">
-                <h3 className="font-semibold flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-blue-500" />
-                  New workspace
-                </h3>
-                <button
-                  onClick={() => !creating && setShowCreate(false)}
-                  className="p-1.5 rounded-lg hover:bg-foreground/10 transition"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <form onSubmit={createWorkspace} className="p-5 space-y-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-foreground/80">
-                    Workspace name
-                  </label>
-                  <input
-                    type="text"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    required
-                    autoFocus
-                    className="w-full rounded-xl border border-border bg-foreground/5 px-4 py-3 text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
-                    placeholder="e.g. Design Team"
-                  />
-                </div>
-
-                <p className="text-xs text-muted">
-                  You&apos;ll be the owner. Invite members once created.
-                </p>
-
-                <div className="flex gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowCreate(false)}
-                    disabled={creating}
-                    className="flex-1 py-3 rounded-xl border border-border hover:bg-foreground/5 transition text-sm font-medium disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={creating || !newName.trim()}
-                    className="flex-1 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-500 hover:to-indigo-500 transition text-sm disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {creating ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Creating...
-                      </>
-                    ) : (
-                      "Create"
-                    )}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
+              ))}
+            </div>
+            <button onClick={() => { setOpen(false); setShowCreate(true); }} className="w-full mt-1 pt-1 border-t border-border flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-foreground/[0.05] text-[13px] font-medium text-muted hover:text-foreground transition-colors">
+              <Plus className="w-4 h-4" /> Create workspace
+            </button>
           </div>
-        )}
-      </AnimatePresence>
+        </>
+      )}
+
+      {showCreate && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowCreate(false)} />
+          <form onSubmit={create} className="relative w-full max-w-sm rounded-2xl border border-border bg-background p-6">
+            <button type="button" onClick={() => setShowCreate(false)} className="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-foreground/[0.06] flex items-center justify-center" aria-label="Close"><X className="w-4 h-4" /></button>
+            <h2 className="text-lg font-semibold !tracking-normal !text-[18px]">Create workspace</h2>
+            <p className="mt-1 text-[13px] text-muted">A separate space for a team or project.</p>
+            <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="Workspace name" className="mt-5 w-full h-10 px-3 rounded-lg border border-border bg-background text-[14px] focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20" />
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setShowCreate(false)} className="h-9 px-4 rounded-lg border border-border hover:bg-foreground/[0.04] text-[13px] font-medium">Cancel</button>
+              <button type="submit" disabled={creating || !name.trim()} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] font-medium disabled:opacity-60 flex items-center gap-2">
+                {creating && <Loader2 className="w-4 h-4 animate-spin" />} Create
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

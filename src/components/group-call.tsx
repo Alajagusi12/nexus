@@ -57,7 +57,7 @@ export function GroupCall({
     return (
       <div className="fixed inset-0 z-[200] bg-background flex items-center justify-center">
         <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-emerald-500 mx-auto mb-3" />
+          <Loader2 className="w-8 h-8 animate-spin text-emerald-600 dark:text-emerald-400 mx-auto mb-3" />
           <p className="text-sm text-muted">Joining call...</p>
         </div>
       </div>
@@ -67,7 +67,7 @@ export function GroupCall({
   if (error || !token || !serverUrl) {
     return (
       <div className="fixed inset-0 z-[200] bg-background flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-border bg-card p-6 text-center shadow-2xl">
+        <div className="max-w-md w-full rounded-2xl border border-border bg-card p-6 text-center shadow-xl">
           <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-6 h-6 text-red-500" />
           </div>
@@ -93,7 +93,7 @@ export function GroupCall({
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+          <div className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse flex-shrink-0" />
           <h2 className="text-sm md:text-base font-semibold text-foreground truncate">
             {conversationName || "Group Call"}
           </h2>

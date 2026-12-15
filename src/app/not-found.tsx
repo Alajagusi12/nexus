@@ -1,39 +1,19 @@
 import Link from "next/link";
-import { Home, ArrowLeft } from "lucide-react";
+import { ArrowLeft, LayoutDashboard } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center px-6 relative overflow-hidden">
-      {/* Background gradient blobs */}
-      <div className="absolute top-0 -left-40 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl" />
-      <div className="absolute bottom-0 -right-40 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl" />
-
-      <div className="relative z-10 text-center max-w-md">
-        <div className="text-[120px] md:text-[180px] font-bold leading-none bg-gradient-to-br from-blue-400 via-indigo-500 to-purple-600 bg-clip-text text-transparent">
-          404
-        </div>
-
-        <h1 className="text-2xl md:text-3xl font-bold mb-3 mt-2">
-          Page not found
-        </h1>
-        <p className="text-slate-400 mb-8">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
-
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Link
-            href="/dashboard"
-            className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 font-semibold hover:from-blue-500 hover:to-indigo-500 transition flex items-center justify-center gap-2"
-          >
-            <Home className="w-4 h-4" />
-            Go to Dashboard
+    <main className="min-h-screen bg-background flex items-center justify-center px-6">
+      <div className="text-center max-w-md">
+        <p className="text-[13px] font-semibold text-emerald-600">404</p>
+        <h1 className="mt-3 text-3xl md:text-4xl font-semibold">Page not found</h1>
+        <p className="mt-3 text-[15px] text-muted">The page you are looking for doesn&apos;t exist or has been moved.</p>
+        <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
+          <Link href="/dashboard" className="h-10 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[14px] font-medium flex items-center justify-center gap-2 transition-colors">
+            <LayoutDashboard className="w-4 h-4" /> Go to dashboard
           </Link>
-          <Link
-            href="/"
-            className="rounded-xl border border-white/10 px-5 py-3 font-semibold hover:bg-white/5 transition flex items-center justify-center gap-2"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Home
+          <Link href="/" className="h-10 px-5 rounded-lg border border-border hover:bg-foreground/[0.04] text-[14px] font-medium flex items-center justify-center gap-2 transition-colors">
+            <ArrowLeft className="w-4 h-4" /> Back to home
           </Link>
         </div>
       </div>

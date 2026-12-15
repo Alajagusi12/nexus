@@ -1,109 +1,134 @@
 <div align="center">
 
-# ⚡ Nexus
+# Nexus
 
-**Your team's all-in-one workspace.**
+**One workspace for team chat, tasks, documents and calls.**
 
-Chat · Video Calls · Documents · Tasks · Analytics · Calendar
+[Live demo](https://nexus-teslim1.vercel.app) · [Report a bug](https://github.com/Alajagusi12/nexus/issues)
 
-[![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)](https://nextjs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38BDF8?style=for-the-badge&logo=tailwindcss)](https://tailwindcss.com)
-[![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?style=for-the-badge&logo=prisma)](https://www.prisma.io)
-[![Live Demo](https://img.shields.io/badge/Live_Demo-10B981?style=for-the-badge&logo=vercel)](https://nexus-iota-two-17.vercel.app)
-
-**[Explore the Live App](https://nexus-iota-two-17.vercel.app)** · **[Report a Bug](https://github.com/Alajagusi12/nexus/issues)** · **[View EvalOps (AI QA)](https://evalops-eight.vercel.app)**
+![Next.js](https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?style=flat-square&logo=prisma)
 
 </div>
 
 ---
 
-## 🚀 The Engineering Challenge
+## Try it in one click
 
-Most teams suffer from "SaaS fatigue" — juggling Slack, Zoom, Notion, and Jira in different tabs, with fragmented contexts. 
+Open the [live demo](https://nexus-teslim1.vercel.app) and press **Try live demo**. No signup is needed. Each visitor gets a private sandbox workspace with sample tasks, documents and conversations, deleted automatically after 24 hours.
 
-**Nexus solves this by consolidating the entire workflow into one unified, real-time platform.** 
+## Why Nexus
 
-Building Nexus wasn't just about connecting APIs. It required solving complex problems:
-- **Multi-Tenant Architecture:** Isolating data across Workspaces with Role-Based Access Control (Owner, Admin, Member, Guest).
-- **Real-Time State Management:** Using Supabase WebSockets to sync typing indicators, Kanban drag-and-drop, and message delivery without page reloads.
-- **Optimistic UI:** Making chat messages and task updates feel instant, even before the database confirms the write.
-- **Rich Text Engineering:** Integrating Tiptap for a Notion-style editor with custom slash commands and autosave.
+Teams lose time switching between a chat app, a task tracker, a document editor and a video tool. Nexus brings them into a single real-time workspace with shared permissions and one search.
 
----
+## Features
 
-## ✨ Core Features
+**Messaging**
+- Direct messages and group chats with threads, reactions, pinned messages and message editing
+- File sharing with drag-and-drop and paste-to-send, voice notes recorded in the browser
+- Live typing indicators and presence
+- AI thread summaries and action-item extraction
 
-### 💬 Real-time Messaging
-Direct messages and group chats. Threads, reactions, and message editing. File sharing, search, and pinned messages. Live typing indicators and presence. **Voice notes** recorded directly in the browser.
+**Calls**
+- Voice and video calls powered by LiveKit, with incoming-call popups
 
-### 📹 Video & Voice Calls
-One-click WebRTC calls powered by LiveKit. No plugins required. Incoming call popups and TURN server configuration for NAT traversal.
+**Tasks**
+- Kanban board with drag-and-drop, priorities, due dates, labels, subtasks and comments
+- Create a task straight from a chat message
+- Calendar view of deadlines
 
-### 📝 Collaborative Documents
-A rich-text editor built on Tiptap. Features custom slash commands (`/`), focus mode, word count, and PDF/Markdown export.
+**Documents**
+- Rich-text editor built on Tiptap with slash commands, autosave, focus mode and word count
+- Export to Markdown or print to PDF
 
-### ✅ Advanced Kanban Boards
-Drag-and-drop task management. Add subtasks, comments, and priority labels. **Create tasks directly from chat messages.** Real-time sync across all connected clients.
+**Workspaces**
+- Multiple workspaces with Owner, Admin, Member and Guest roles
+- Invite links, ownership transfer and an activity log
 
-### 📅 Calendar & Analytics
-A visual calendar mapping out your task deadlines. A real-time analytics dashboard using Recharts to track message velocity, task completion rates, and team leaderboards.
+**Everything else**
+- Analytics dashboard for tasks and message activity
+- Global command palette (`Ctrl K`) and `G`-key page shortcuts
+- Push notifications, light and dark themes, responsive layout
 
-### 🏢 Multi-Workspace & RBAC
-Switch between workspaces. Manage team members with strict permission tiers. Generate secure invite links.
+## Tech stack
 
-### 🎨 Legendary UI/UX
-- Deep **Emerald** brand identity with glassmorphism.
-- Fully responsive (Mobile-first design with collapsible sidebars).
-- Global Command Palette (`Cmd + K`).
-- Framer Motion micro-interactions and page transitions.
-- Perfect Light/Dark mode harmony.
+| Area | Technology |
+| --- | --- |
+| Framework | Next.js 16 (App Router), React 19, TypeScript |
+| Styling | Tailwind CSS 4, Framer Motion |
+| Database | PostgreSQL with Prisma 6 |
+| Auth | NextAuth v5 (credentials, bcrypt) |
+| Realtime | Supabase Realtime |
+| Video | LiveKit |
+| Editor | Tiptap |
+| Charts | Recharts |
+| AI | Google Gemini |
+| Notifications | Web Push |
 
----
+## Free to run
 
-## 📸 Screenshots
+Nexus is built to run at no cost on free tiers, which makes it a good fit for a portfolio project:
 
-> *Click the images to view them in full size.*
+| Service | Used for |
+| --- | --- |
+| Vercel (Hobby) | Hosting and a daily health-check cron |
+| Supabase (free) | PostgreSQL database and Realtime |
+| LiveKit Cloud (free) | Voice and video calls |
+| Google Gemini (free tier) | AI summaries and action items |
 
-| Dashboard & Analytics | Real-time Chat |
-| :---: | :---: |
-| <img src="./public/dashboard.png" width="400" alt="Dashboard" /> | <img src="./public/chat.png" width="400" alt="Chat" /> |
+Free-tier limits are set by each provider and can change. A scheduled `/api/health` check runs once a day so the free database stays active, and expired demo data is cleaned up at the same time.
 
-| Kanban Tasks | Collaborative Docs |
-| :---: | :---: |
-| <img src="./public/tasks.png" width="400" alt="Tasks" /> | <img src="./public/docs.png" width="400" alt="Docs" /> |
+## Getting started
 
----
+**Requirements:** Node.js 20+, a PostgreSQL database, and accounts for Supabase and LiveKit.
 
-## 🛠️ Tech Stack & Architecture
+```bash
+git clone https://github.com/Alajagusi12/nexus.git
+cd nexus
+npm install
+```
 
-| Layer | Technology & Implementation |
-|-------|-----------|
-| **Framework** | Next.js 16 (App Router, Turbopack, Server Actions) |
-| **Language** | TypeScript 5.9 (Strict mode) |
-| **Database** | PostgreSQL (Neon.tech) |
-| **ORM** | Prisma 6 (Complex relational mapping, JSON fields for subtasks) |
-| **Auth** | NextAuth v5 (Credentials, bcrypt password hashing) |
-| **Realtime** | Supabase Realtime (WebSockets for chat, typing, presence) |
-| **UI/UX** | Tailwind CSS v4, Framer Motion, Radix UI primitives |
-| **Video** | WebRTC + LiveKit |
-| **Editor** | Tiptap (Headless Rich Text) |
-| **Charts** | Recharts |
-| **State** | React Hooks + SWR-like fetching |
+Create a `.env` file with these variables:
 
----
+```bash
+DATABASE_URL=
+AUTH_SECRET=
+NEXTAUTH_URL=http://localhost:3000
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+LIVEKIT_API_KEY=
+LIVEKIT_API_SECRET=
+NEXT_PUBLIC_LIVEKIT_URL=
+GEMINI_API_KEY=
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+```
 
-## 🚦 Getting Started
+Set up the database and start the app:
 
-### Prerequisites
-- Node.js 20+
-- PostgreSQL Database (Supabase or Neon recommended)
-- LiveKit Account (for video calls)
+```bash
+npx prisma db push
+npm run dev
+```
 
-### Installation
+Open http://localhost:3000.
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/Alajagusi12/nexus.git
-   cd nexus
-   npm install
+## Project structure
+
+```
+src/
+  app/
+    api/            REST routes (auth, tasks, documents, conversations, workspaces, demo)
+    dashboard/      App pages: overview, chat, tasks, docs, calendar, team, analytics, settings
+  components/       Shared UI: command palette, notifications, workspace switcher, call popups
+  lib/              Prisma client, storage, push helpers
+prisma/             Database schema
+```
+
+## Author
+
+Built by [Teslim](https://github.com/Alajagusi12).

@@ -1,390 +1,264 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useSession } from "next-auth/react";
-import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
-import { 
-  Plus, X, Trash2, Loader2, Calendar, Search, User, AlignLeft, 
-  CheckCircle2, Circle, Clock, AlertCircle, MessageSquare, Send, 
-  CheckSquare, Square, Tag, Filter, ChevronRight, ChevronDown
-} from "lucide-react";
+import { Plus, X, Trash2, Loader2, Calendar, Search, MessageSquare, CheckSquare, Square, Send } from "lucide-react";
 
-type TaskStatus = "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE";
+type Status = "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE";
 type Priority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
-
+type Person = { id: string; name: string | null; email: string; image?: string | null };
 type Task = {
-  id: string;
-  title: string;
-  description: string | null;
-  status: TaskStatus;
-  priority: Priority;
-  dueDate: string | null;
-  order: number;
-  creatorId: string;
-  assigneeId: string | null;
-  creator: { id: string; name: string | null; email: string };
-  assignee: { id: string; name: string | null; email: string; image?: string | null } | null;
+  id: string; title: string; description: string | null; status: Status; priority: Priority;
+  dueDate: string | null; order: number; creatorId: string; assigneeId: string | null;
+  creator: Person; assignee: Person | null;
   subtasks?: { id: string; title: string; completed: boolean }[];
-  comments?: { id: string; content: string; createdAt: string; user: { name: string | null, image: string | null } }[];
+  comments?: { id: string; content: string; createdAt: string; user: { name: string | null; image: string | null } }[];
   labels?: string[];
 };
 
-type TeamMember = { id: string; name: string | null; email: string; image: string | null };
-
-const COLUMNS: { id: TaskStatus; label: string; color: string; icon: any; border: string }[] = [
-  { id: "TODO", label: "To Do", color: "text-slate-500", icon: Circle, border: "border-l-slate-500" },
-  { id: "IN_PROGRESS", label: "In Progress", color: "text-emerald-500", icon: Clock, border: "border-l-emerald-500" },
-  { id: "REVIEW", label: "In Review", color: "text-yellow-500", icon: AlertCircle, border: "border-l-yellow-500" },
-  { id: "DONE", label: "Done", color: "text-blue-500", icon: CheckCircle2, border: "border-l-blue-500" },
+const COLUMNS: { id: Status; label: string; dot: string }[] = [
+  { id: "TODO", label: "To do", dot: "bg-zinc-400" },
+  { id: "IN_PROGRESS", label: "In progress", dot: "bg-emerald-500" },
+  { id: "REVIEW", label: "In review", dot: "bg-amber-500" },
+  { id: "DONE", label: "Done", dot: "bg-sky-500" },
 ];
 
-const PRIORITY_COLORS: Record<Priority, string> = {
-  LOW: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20",
-  MEDIUM: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
-  HIGH: "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20",
-  URGENT: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20",
+const PRIORITY: Record<Priority, string> = {
+  LOW: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400",
+  MEDIUM: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+  HIGH: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
+  URGENT: "bg-red-500/10 text-red-600 dark:text-red-400",
 };
 
-const PRIORITY_BORDERS: Record<Priority, string> = {
-  LOW: "border-l-slate-500",
-  MEDIUM: "border-l-blue-500",
-  HIGH: "border-l-orange-500",
-  URGENT: "border-l-red-500",
-};
+const field = "w-full h-10 px-3 rounded-lg border border-border bg-background text-[14px] focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 transition";
+
+function dueState(d: string | null, status: Status) {
+  if (!d || status === "DONE") return "text-muted";
+  const due = new Date(d);
+  due.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (due < today) return "text-red-600 font-medium";
+  if (due.getTime() === today.getTime()) return "text-orange-600 font-medium";
+  return "text-muted";
+}
+
+function Avatar({ p, size = 22 }: { p: Person; size?: number }) {
+  return (
+    <span title={p.name || p.email} style={{ width: size, height: size }} className="rounded-full overflow-hidden bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[10px] font-semibold flex-shrink-0">
+      {p.image ? <img src={p.image} alt="" className="w-full h-full object-cover" /> : (p.name || p.email)[0].toUpperCase()}
+    </span>
+  );
+}
 
 export default function TasksPage() {
   const { data: session } = useSession();
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [team, setTeam] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
-  
-  // Modals & Overlays
-  const [showNewTask, setShowNewTask] = useState(false);
-  const [newTaskStatus, setNewTaskStatus] = useState<TaskStatus>("TODO");
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  
-  // Drag state
-  const [draggedTask, setDraggedTask] = useState<string | null>(null);
-  const [dragOverColumn, setDragOverColumn] = useState<TaskStatus | null>(null);
-
-  // Search & Filter
-  const [searchQuery, setSearchQuery] = useState("");
+  const [query, setQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<Priority | "ALL">("ALL");
-
-  // New Task Form
-  const [newTask, setNewTask] = useState({ title: "", description: "", priority: "MEDIUM" as Priority, dueDate: "" });
+  const [mineOnly, setMineOnly] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showNew, setShowNew] = useState(false);
+  const [newStatus, setNewStatus] = useState<Status>("TODO");
+  const [form, setForm] = useState({ title: "", description: "", priority: "MEDIUM" as Priority, dueDate: "" });
   const [creating, setCreating] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<Status | null>(null);
+  const [subtask, setSubtask] = useState("");
+  const [label, setLabel] = useState("");
+  const [comment, setComment] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Task Details Forms
-  const [newComment, setNewComment] = useState("");
-  const [newSubtask, setNewSubtask] = useState("");
-  const [addingSubtask, setAddingSubtask] = useState(false);
-  const [newLabel, setNewLabel] = useState("");
-  const [isAddingLabel, setIsAddingLabel] = useState(false);
+  const selected = tasks.find((t) => t.id === selectedId) || null;
 
-  async function loadData() {
+  async function load() {
     try {
-      const [tasksRes, teamRes] = await Promise.all([
-        fetch("/api/tasks", { cache: "no-store" }),
-        fetch("/api/users/team", { cache: "no-store" }) 
-      ]);
-      
-      const tasksData = await tasksRes.json();
-      setTasks(Array.isArray(tasksData) ? tasksData : []);
-
-      if (teamRes.ok) {
-        const teamData = await teamRes.json();
-        setTeam(Array.isArray(teamData) ? teamData : []);
-      }
-    } catch (err) {
-      console.error(err);
+      const res = await fetch("/api/tasks", { cache: "no-store" });
+      const data = await res.json();
+      setTasks(Array.isArray(data) ? data : []);
+    } catch {
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadData();
+    load();
+    (async () => {
+      try {
+        const ws = await (await fetch("/api/workspaces", { cache: "no-store" })).json();
+        if (!ws.currentId) return;
+        const m = await (await fetch(`/api/workspaces/${ws.currentId}/members`, { cache: "no-store" })).json();
+        setTeam(Array.isArray(m) ? m : []);
+      } catch {}
+    })();
     const channel = supabase
       .channel("tasks-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "Task" }, () => loadData())
+      .on("postgres_changes", { event: "*", schema: "public", table: "Task" }, () => load())
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") { setShowNewTask(false); setSelectedTask(null); }
-      if (e.key.toLowerCase() === "n" && !showNewTask && !selectedTask) {
-        const target = e.target as HTMLElement;
-        if (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA") {
-          e.preventDefault();
-          setNewTaskStatus("TODO");
-          setShowNewTask(true);
-        }
+      if (e.key === "Escape") {
+        setShowNew(false);
+        setSelectedId(null);
+        setConfirmDelete(false);
+        return;
+      }
+      const t = e.target as HTMLElement;
+      if (e.key.toLowerCase() === "n" && !showNew && !selectedId && !e.metaKey && !e.ctrlKey && t.tagName !== "INPUT" && t.tagName !== "TEXTAREA" && t.tagName !== "SELECT" && !t.isContentEditable) {
+        e.preventDefault();
+        setNewStatus("TODO");
+        setShowNew(true);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showNewTask, selectedTask]);
+  }, [showNew, selectedId]);
 
-  async function createTask(e: React.FormEvent) {
+  async function update(id: string, updates: Partial<Task>) {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...updates } : t)));
+    try {
+      const res = await fetch(`/api/tasks/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates) });
+      if (!res.ok) throw new Error();
+    } catch {
+      toast.error("Could not save changes");
+      load();
+    }
+  }
+
+  async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!newTask.title.trim() || creating) return;
-
+    if (!form.title.trim() || creating) return;
     setCreating(true);
     try {
-      const res = await fetch("/api/tasks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...newTask, status: newTaskStatus }),
-      });
-      if (res.ok) {
-        setNewTask({ title: "", description: "", priority: "MEDIUM", dueDate: "" });
-        setShowNewTask(false);
-        loadData();
-        toast.success("Task created");
-      }
-    } catch (err) { console.error(err); } 
-    finally { setCreating(false); }
+      const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, status: newStatus }) });
+      if (!res.ok) throw new Error();
+      setForm({ title: "", description: "", priority: "MEDIUM", dueDate: "" });
+      setShowNew(false);
+      load();
+      toast.success("Task created");
+    } catch {
+      toast.error("Failed to create task");
+    } finally {
+      setCreating(false);
+    }
   }
 
-  async function updateTask(taskId: string, updates: Partial<Task>) {
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, ...updates } : t)));
-    if (selectedTask?.id === taskId) setSelectedTask({ ...selectedTask, ...updates });
-
+  async function remove(id: string) {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    setSelectedId(null);
+    setConfirmDelete(false);
     try {
-      await fetch(`/api/tasks/${taskId}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates),
-      });
-    } catch (err) { console.error(err); loadData(); }
-  }
-
-  async function deleteTask(taskId: string) {
-    if (!confirm("Delete this task?")) return;
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
-    setSelectedTask(null);
-    try {
-      await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
+      const res = await fetch(`/api/tasks/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
       toast.success("Task deleted");
-    } catch (err) { console.error(err); loadData(); }
+    } catch {
+      toast.error("Failed to delete task");
+      load();
+    }
   }
 
-  function handleDragStart(taskId: string) { setDraggedTask(taskId); }
-  function handleDragOver(e: React.DragEvent, status: TaskStatus) { e.preventDefault(); setDragOverColumn(status); }
-  function handleDrop(e: React.DragEvent, status: TaskStatus) {
-    e.preventDefault();
-    if (draggedTask) updateTask(draggedTask, { status });
-    setDraggedTask(null);
-    setDragOverColumn(null);
-  }
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tasks.filter(
+      (t) =>
+        (!q || t.title.toLowerCase().includes(q) || t.description?.toLowerCase().includes(q)) &&
+        (priorityFilter === "ALL" || t.priority === priorityFilter) &&
+        (!mineOnly || t.assigneeId === session?.user?.id)
+    );
+  }, [tasks, query, priorityFilter, mineOnly, session?.user?.id]);
 
-  const filteredTasks = useMemo(() => {
-    return tasks.filter(t => {
-      const matchesSearch = !searchQuery.trim() || t.title.toLowerCase().includes(searchQuery.toLowerCase()) || t.description?.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesPriority = priorityFilter === "ALL" || t.priority === priorityFilter;
-      return matchesSearch && matchesPriority;
-    });
-  }, [tasks, searchQuery, priorityFilter]);
-
-  function tasksByStatus(status: TaskStatus) { return filteredTasks.filter((t) => t.status === status); }
-
-  function getDueDateColor(dateString: string | null) {
-    if (!dateString) return "text-muted";
-    const date = new Date(dateString);
-    const today = new Date();
-    today.setHours(0,0,0,0);
-    if (date.getTime() < today.getTime()) return "text-red-500 font-bold bg-red-500/10 px-1.5 py-0.5 rounded"; 
-    if (date.getTime() === today.getTime()) return "text-orange-500 font-bold bg-orange-500/10 px-1.5 py-0.5 rounded"; 
-    return "text-muted"; 
-  }
+  const done = tasks.filter((t) => t.status === "DONE").length;
+  const progress = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
 
   return (
-    <div className="p-4 md:p-6 h-full flex flex-col bg-background">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 flex-shrink-0 gap-4">
+    <div className="h-full flex flex-col px-4 md:px-8 py-6">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5 flex-shrink-0">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            Tasks
-            <span className="text-[12px] font-semibold bg-foreground/[0.06] text-muted px-2 py-0.5 rounded-md mt-1">
-              {tasks.length} Total
-            </span>
-          </h1>
-          <p className="text-[13px] text-muted mt-0.5">Manage your team's workflow and track progress.</p>
+          <h1 className="text-2xl md:text-3xl font-semibold">Tasks</h1>
+          <div className="mt-2 flex items-center gap-3">
+            <div className="w-40 h-1.5 rounded-full bg-foreground/10 overflow-hidden"><div className="h-full bg-emerald-600 transition-all" style={{ width: `${progress}%` }} /></div>
+            <p className="text-[13px] text-muted">{done} of {tasks.length} done</p>
+          </div>
         </div>
-        
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          <div className="relative flex-1 md:w-64">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 lg:w-60">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-            <input
-              type="text" placeholder="Search tasks... (Press 'N')" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-10 rounded-xl border border-border bg-card pl-9 pr-4 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-emerald-500/40 transition shadow-sm"
-            />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks" className={`${field} pl-9`} />
           </div>
-          
-          <div className="relative">
-            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted pointer-events-none" />
-            <select
-              value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as any)}
-              className="h-10 rounded-xl border border-border bg-card pl-9 pr-8 text-[13px] font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/40 transition appearance-none cursor-pointer shadow-sm"
-            >
-              <option value="ALL">All Priorities</option>
-              <option value="URGENT">Urgent</option>
-              <option value="HIGH">High</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="LOW">Low</option>
-            </select>
-          </div>
-
-          <button
-            onClick={() => { setNewTaskStatus("TODO"); setShowNewTask(true); }}
-            className="h-10 rounded-xl bg-emerald-500 px-5 text-white text-[13px] font-semibold hover:bg-emerald-600 transition flex items-center gap-2 flex-shrink-0 shadow-lg shadow-emerald-500/20"
-          >
-            <Plus className="w-4 h-4" /> New Task
+          <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as Priority | "ALL")} className={`${field} w-auto`}>
+            <option value="ALL">All priorities</option>
+            <option value="URGENT">Urgent</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LOW">Low</option>
+          </select>
+          <button onClick={() => setMineOnly((v) => !v)} className={`h-10 px-3.5 rounded-lg border text-[13px] font-medium transition-colors ${mineOnly ? "border-emerald-600 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400" : "border-border hover:bg-foreground/[0.04]"}`}>My tasks</button>
+          <button onClick={() => { setNewStatus("TODO"); setShowNew(true); }} className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] font-medium flex items-center gap-1.5 transition-colors">
+            <Plus className="w-4 h-4" /> New task
           </button>
         </div>
       </div>
 
-      {/* Board */}
       {loading ? (
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
-        </div>
+        <div className="flex-1 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted" /></div>
       ) : (
-        <div className="flex-1 min-h-0 flex overflow-x-auto pb-4 gap-5 snap-x custom-scrollbar">
+        <div className="flex-1 min-h-0 flex gap-4 overflow-x-auto pb-2">
           {COLUMNS.map((col) => {
-            const colTasks = tasksByStatus(col.id);
-            const isOver = dragOverColumn === col.id;
-            const Icon = col.icon;
-            
+            const list = visible.filter((t) => t.status === col.id).sort((a, b) => a.order - b.order);
             return (
               <div
                 key={col.id}
-                onDragOver={(e) => handleDragOver(e, col.id)}
-                onDragLeave={() => setDragOverColumn(null)}
-                onDrop={(e) => handleDrop(e, col.id)}
-                className={`min-w-[290px] w-full md:w-1/2 lg:w-1/4 snap-center rounded-2xl border flex flex-col transition-all ${
-                  isOver ? "border-emerald-500/50 bg-emerald-500/5 shadow-inner" : "border-border bg-foreground/[0.01]"
-                }`}
+                onDragOver={(e) => { e.preventDefault(); setOverCol(col.id); }}
+                onDragLeave={() => setOverCol(null)}
+                onDrop={(e) => { e.preventDefault(); if (dragId) update(dragId, { status: col.id }); setDragId(null); setOverCol(null); }}
+                className={`min-w-[280px] flex-1 rounded-xl border flex flex-col transition-colors ${overCol === col.id ? "border-emerald-600/50 bg-emerald-600/[0.04]" : "border-border bg-card"}`}
               >
-                <div className="p-3.5 border-b border-border flex items-center justify-between sticky top-0 bg-background/90 backdrop-blur-xl z-10 rounded-t-2xl">
+                <div className="px-4 h-12 flex items-center justify-between flex-shrink-0">
                   <div className="flex items-center gap-2">
-                    <Icon className={`w-4 h-4 ${col.color}`} />
-                    <h3 className="text-[13.5px] font-bold tracking-tight text-foreground">{col.label}</h3>
-                    <span className="text-[11px] font-bold bg-foreground/[0.06] px-2 py-0.5 rounded-md text-muted">
-                      {colTasks.length}
-                    </span>
+                    <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                    <h3 className="text-[13px] font-semibold !tracking-normal !text-[13px]">{col.label}</h3>
+                    <span className="text-[12px] text-muted">{list.length}</span>
                   </div>
-                  <button 
-                    onClick={() => { setNewTaskStatus(col.id); setShowNewTask(true); }}
-                    className="p-1.5 rounded-lg hover:bg-foreground/[0.06] text-muted hover:text-foreground transition"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
+                  <button onClick={() => { setNewStatus(col.id); setShowNew(true); }} className="w-7 h-7 rounded-md text-muted hover:bg-foreground/[0.06] hover:text-foreground flex items-center justify-center transition-colors" aria-label={`Add task to ${col.label}`}><Plus className="w-4 h-4" /></button>
                 </div>
-
-                <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 custom-scrollbar">
-                  <AnimatePresence>
-                    {colTasks.map((task) => {
-                      const totalSubtasks = task.subtasks?.length || 0;
-                      const completedSubtasks = task.subtasks?.filter(s => s.completed).length || 0;
-                      const progress = totalSubtasks === 0 ? 0 : (completedSubtasks / totalSubtasks) * 100;
-
-                      return (
-                        <motion.div
-                          key={task.id}
-                          layout
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.95 }}
-                          draggable
-                          onDragStart={() => handleDragStart(task.id)}
-                          onClick={() => setSelectedTask(task)}
-                          className={`group rounded-xl border border-border bg-card border-l-4 ${PRIORITY_BORDERS[task.priority]} p-3.5 cursor-pointer hover:border-emerald-500/30 hover:shadow-md transition-all ${
-                            draggedTask === task.id ? "opacity-40 rotate-2 scale-95" : ""
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-[13.5px] font-semibold text-foreground leading-snug flex-1">
-                              {task.title}
-                            </p>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); deleteTask(task.id); }}
-                              className="opacity-0 group-hover:opacity-100 p-1 rounded-md hover:bg-red-500/20 text-muted hover:text-red-500 transition"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          {task.description && (
-                            <p className="text-[12px] text-muted mt-1.5 line-clamp-2 leading-relaxed">
-                              {task.description}
-                            </p>
-                          )}
-
-                          {task.labels && task.labels.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 mt-2.5">
-                              {task.labels.map(l => (
-                                <span key={l} className="text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                  {l}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-
-                          {totalSubtasks > 0 && (
-                            <div className="mt-3.5">
-                              <div className="flex items-center justify-between text-[10px] font-medium text-muted mb-1.5">
-                                <span className="flex items-center gap-1.5"><CheckSquare className="w-3.5 h-3.5" /> {completedSubtasks}/{totalSubtasks}</span>
-                                <span>{Math.round(progress)}%</span>
-                              </div>
-                              <div className="w-full h-1.5 bg-foreground/[0.06] rounded-full overflow-hidden">
-                                <div className="h-full bg-emerald-500 transition-all duration-300 rounded-full" style={{ width: `${progress}%` }} />
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex items-center justify-between mt-4 pt-3 border-t border-border/50">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className={`text-[10px] font-bold tracking-wide px-2 py-0.5 rounded-md border ${PRIORITY_COLORS[task.priority]}`}>
-                                {task.priority}
-                              </span>
-                              {task.dueDate && (
-                                <span className={`text-[10.5px] flex items-center gap-1 ${getDueDateColor(task.dueDate)}`}>
-                                  <Calendar className="w-3 h-3" />
-                                  {new Date(task.dueDate).toLocaleDateString("en", { month: "short", day: "numeric" })}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-2" title={task.assignee?.name || "Unassigned"}>
-                              {task.comments && task.comments.length > 0 && (
-                                <span className="text-[10.5px] font-medium text-muted flex items-center gap-1"><MessageSquare className="w-3.5 h-3.5" /> {task.comments.length}</span>
-                              )}
-                              <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-[10px] font-bold border border-emerald-500/30 flex-shrink-0 overflow-hidden shadow-sm">
-                                {task.assignee?.image ? (
-                                  <img src={task.assignee.image} alt="" className="w-full h-full object-cover" />
-                                ) : (
-                                  task.assignee?.name?.[0]?.toUpperCase() || task.creator?.name?.[0]?.toUpperCase() || "?"
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </motion.div>
-                      );
-                    })}
-                  </AnimatePresence>
-                  
-                  {colTasks.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-10 px-4 text-center border-2 border-dashed border-border/60 rounded-xl bg-background/50 m-1">
-                      <p className="text-[12px] font-medium text-muted mb-2">No tasks here</p>
-                      <button onClick={() => { setNewTaskStatus(col.id); setShowNewTask(true); }} className="text-[11px] font-semibold text-emerald-500 hover:underline">
-                        + Add one
-                      </button>
-                    </div>
-                  )}
+                <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-2.5">
+                  {list.map((t) => {
+                    const subs = t.subtasks?.length || 0;
+                    const subsDone = t.subtasks?.filter((s) => s.completed).length || 0;
+                    return (
+                      <div
+                        key={t.id}
+                        draggable
+                        onDragStart={() => setDragId(t.id)}
+                        onDragEnd={() => { setDragId(null); setOverCol(null); }}
+                        onClick={() => { setSelectedId(t.id); setConfirmDelete(false); }}
+                        className={`rounded-lg border border-border bg-background p-3.5 cursor-pointer hover:border-emerald-600/40 transition-colors ${dragId === t.id ? "opacity-40" : ""}`}
+                      >
+                        <p className={`text-[13.5px] font-medium leading-snug ${t.status === "DONE" ? "line-through text-muted" : ""}`}>{t.title}</p>
+                        {t.labels && t.labels.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1">{t.labels.map((l) => <span key={l} className="text-[10.5px] px-1.5 py-0.5 rounded bg-foreground/5 text-muted">{l}</span>)}</div>
+                        )}
+                        <div className="mt-3 flex items-center gap-2.5">
+                          <span className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded capitalize ${PRIORITY[t.priority]}`}>{t.priority.toLowerCase()}</span>
+                          {t.dueDate && <span className={`text-[11px] flex items-center gap-1 ${dueState(t.dueDate, t.status)}`}><Calendar className="w-3 h-3" />{new Date(t.dueDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>}
+                          {subs > 0 && <span className="text-[11px] text-muted flex items-center gap-1"><CheckSquare className="w-3 h-3" />{subsDone}/{subs}</span>}
+                          {!!t.comments?.length && <span className="text-[11px] text-muted flex items-center gap-1"><MessageSquare className="w-3 h-3" />{t.comments.length}</span>}
+                          <span className="ml-auto">{t.assignee && <Avatar p={t.assignee} />}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {list.length === 0 && <p className="text-center text-[12px] text-muted py-6">No tasks</p>}
                 </div>
               </div>
             );
@@ -392,323 +266,178 @@ export default function TasksPage() {
         </div>
       )}
 
-      {/* ===================== NEW TASK MODAL ===================== */}
-      {showNewTask && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-end md:items-center justify-center p-4" onClick={() => setShowNewTask(false)}>
-          <motion.div
-            initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }}
-            className="w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between p-5 border-b border-border">
-              <h3 className="font-bold text-[15px] text-foreground flex items-center gap-2">
-                <span className={`w-2 h-2 rounded-full ${COLUMNS.find(c=>c.id===newTaskStatus)?.color.replace("text-", "bg-")}`} />
-                New Task in {COLUMNS.find(c=>c.id===newTaskStatus)?.label}
-              </h3>
-              <button onClick={() => setShowNewTask(false)} className="p-1.5 rounded-lg hover:bg-foreground/[0.06] transition">
-                <X className="w-4 h-4" />
+      {showNew && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowNew(false)} />
+          <form onSubmit={create} className="relative w-full max-w-md rounded-2xl border border-border bg-background p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold !tracking-normal !text-[18px]">New task</h2>
+              <button type="button" onClick={() => setShowNew(false)} className="w-8 h-8 rounded-lg hover:bg-foreground/[0.06] flex items-center justify-center" aria-label="Close"><X className="w-4 h-4" /></button>
+            </div>
+            <input autoFocus required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Task title" className={field} />
+            <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} placeholder="Description (optional)" className={`${field} h-auto py-2.5 resize-none`} />
+            <div className="grid grid-cols-2 gap-3">
+              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Priority })} className={field}>
+                {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((p) => <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>)}
+              </select>
+              <input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} className={field} />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setShowNew(false)} className="h-9 px-4 rounded-lg border border-border hover:bg-foreground/[0.04] text-[13px] font-medium">Cancel</button>
+              <button type="submit" disabled={creating || !form.title.trim()} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] font-medium disabled:opacity-60 flex items-center gap-2">
+                {creating && <Loader2 className="w-4 h-4 animate-spin" />} Create task
               </button>
             </div>
-
-            <form onSubmit={createTask} className="p-5 space-y-4">
-              <div>
-                <label className="block text-[12px] font-bold mb-1.5 text-foreground/80 uppercase tracking-wider">Title</label>
-                <input
-                  type="text" value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
-                  required autoFocus
-                  className="w-full rounded-xl border border-border bg-foreground/[0.04] px-4 py-2.5 text-[14px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-emerald-500/40 transition"
-                  placeholder="What needs to be done?"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-bold mb-1.5 text-foreground/80 uppercase tracking-wider">Description</label>
-                <textarea
-                  value={newTask.description} onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
-                  rows={3}
-                  className="w-full rounded-xl border border-border bg-foreground/[0.04] px-4 py-2.5 text-[14px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-emerald-500/40 transition resize-none"
-                  placeholder="Optional details"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-bold mb-1.5 text-foreground/80 uppercase tracking-wider">Priority</label>
-                  <select
-                    value={newTask.priority} onChange={(e) => setNewTask({ ...newTask, priority: e.target.value as Priority })}
-                    className="w-full rounded-xl border border-border bg-foreground/[0.04] px-3 py-2.5 text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/40 transition"
-                  >
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[12px] font-bold mb-1.5 text-foreground/80 uppercase tracking-wider">Due date</label>
-                  <input
-                    type="date" value={newTask.dueDate} onChange={(e) => setNewTask({ ...newTask, dueDate: e.target.value })}
-                    className="w-full rounded-xl border border-border bg-foreground/[0.04] px-3 py-2.5 text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/40 transition"
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setShowNewTask(false)} className="flex-1 rounded-xl border border-border py-2.5 text-[13px] font-medium hover:bg-foreground/[0.04] transition">
-                  Cancel
-                </button>
-                <button type="submit" disabled={creating || !newTask.title.trim()} className="flex-1 rounded-xl bg-emerald-500 py-2.5 text-white text-[13px] font-semibold hover:bg-emerald-600 transition disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm">
-                  {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : "Create Task"}
-                </button>
-              </div>
-            </form>
-          </motion.div>
+          </form>
         </div>
       )}
 
-      {/* ===================== ADVANCED TASK DETAILS MODAL ===================== */}
-      <AnimatePresence>
-        {selectedTask && (
-          <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-end md:items-center justify-center p-4 md:p-8" onClick={() => setSelectedTask(null)}>
-            <motion.div
-              initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }}
-              className="w-full max-w-4xl h-full md:h-[85vh] rounded-2xl border border-border bg-card shadow-2xl overflow-hidden flex flex-col md:flex-row"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex-1 flex flex-col min-w-0 border-r border-border overflow-y-auto custom-scrollbar">
-                <div className="p-5 border-b border-border flex flex-col gap-3 sticky top-0 bg-card z-10">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className={`text-[10px] px-2 py-0.5 rounded-md border font-bold tracking-wide ${PRIORITY_COLORS[selectedTask.priority]}`}>
-                        {selectedTask.priority}
-                      </span>
-                      <select
-                        value={selectedTask.status}
-                        onChange={(e) => updateTask(selectedTask.id, { status: e.target.value as TaskStatus })}
-                        className="text-[11px] font-bold text-foreground bg-foreground/[0.06] px-2 py-0.5 rounded-md border-none focus:outline-none cursor-pointer hover:bg-foreground/[0.1] transition"
-                      >
-                        {COLUMNS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-                      </select>
-                    </div>
-                    <button onClick={() => setSelectedTask(null)} className="p-1.5 rounded-lg hover:bg-foreground/[0.06] transition flex-shrink-0 md:hidden">
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  
-                  <input 
-                    type="text"
-                    value={selectedTask.title}
-                    onChange={(e) => setSelectedTask({ ...selectedTask, title: e.target.value })}
-                    onBlur={() => updateTask(selectedTask.id, { title: selectedTask.title })}
-                    className="text-xl font-bold leading-tight bg-transparent border border-transparent hover:border-border focus:border-emerald-500 focus:bg-foreground/[0.02] rounded-lg px-2 -ml-2 py-1 outline-none transition-all w-full text-foreground"
-                  />
+      {selected && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setSelectedId(null)} />
+          <aside className="relative w-full max-w-lg bg-background border-l border-border h-full flex flex-col">
+            <div className="h-14 px-6 border-b border-border flex items-center justify-between flex-shrink-0">
+              <select value={selected.status} onChange={(e) => update(selected.id, { status: e.target.value as Status })} className="h-8 px-2 rounded-lg border border-border bg-card text-[12px] font-medium focus:outline-none">
+                {COLUMNS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+              <div className="flex items-center gap-1">
+                {confirmDelete ? (
+                  <>
+                    <button onClick={() => remove(selected.id)} className="h-8 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[12px] font-medium">Delete task</button>
+                    <button onClick={() => setConfirmDelete(false)} className="h-8 px-3 rounded-lg hover:bg-foreground/[0.06] text-[12px] font-medium">Cancel</button>
+                  </>
+                ) : (
+                  <button onClick={() => setConfirmDelete(true)} className="w-8 h-8 rounded-lg text-muted hover:text-red-600 hover:bg-red-500/10 flex items-center justify-center" aria-label="Delete task"><Trash2 className="w-4 h-4" /></button>
+                )}
+                <button onClick={() => setSelectedId(null)} className="w-8 h-8 rounded-lg hover:bg-foreground/[0.06] flex items-center justify-center" aria-label="Close"><X className="w-4 h-4" /></button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              <input
+                value={selected.title}
+                onChange={(e) => setTasks((p) => p.map((t) => (t.id === selected.id ? { ...t, title: e.target.value } : t)))}
+                onBlur={(e) => e.target.value.trim() && update(selected.id, { title: e.target.value.trim() })}
+                className="w-full text-xl font-semibold bg-transparent focus:outline-none"
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[12px] text-muted mb-1.5">Priority</p>
+                  <select value={selected.priority} onChange={(e) => update(selected.id, { priority: e.target.value as Priority })} className={field}>
+                    {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((p) => <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>)}
+                  </select>
                 </div>
-
-                <div className="p-5 space-y-8">
-                  {/* Description */}
-                  <div>
-                    <h4 className="text-[12px] font-bold text-muted uppercase tracking-wider mb-2 flex items-center gap-2">
-                      <AlignLeft className="w-3.5 h-3.5" /> Description
-                    </h4>
-                    <textarea
-                      value={selectedTask.description || ""}
-                      onChange={(e) => setSelectedTask({ ...selectedTask, description: e.target.value })}
-                      onBlur={() => updateTask(selectedTask.id, { description: selectedTask.description })}
-                      placeholder="Add a more detailed description..."
-                      className="w-full bg-transparent border border-transparent hover:border-border focus:border-emerald-500 focus:bg-foreground/[0.02] rounded-lg p-2 -ml-2 text-[14px] text-foreground/80 leading-relaxed resize-none h-24 outline-none transition-all"
-                    />
-                  </div>
-
-                  {/* Labels */}
-                  <div>
-                    <h4 className="text-[12px] font-bold text-muted uppercase tracking-wider mb-2 flex items-center gap-2">
-                      <Tag className="w-3.5 h-3.5" /> Labels
-                    </h4>
-                    <div className="flex flex-wrap gap-2 items-center">
-                      {selectedTask.labels?.map(label => (
-                        <span key={label} className="group flex items-center gap-1.5 text-[11px] font-bold px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                          {label}
-                          <button onClick={() => {
-                            const updated = selectedTask.labels!.filter(l => l !== label);
-                            updateTask(selectedTask.id, { labels: updated });
-                          }} className="opacity-50 group-hover:opacity-100 hover:text-red-500 transition">
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                      
-                      {isAddingLabel ? (
-                        <input
-                          type="text" autoFocus value={newLabel} onChange={(e) => setNewLabel(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && newLabel.trim()) {
-                              const updated = [...(selectedTask.labels || []), newLabel.trim()];
-                              updateTask(selectedTask.id, { labels: updated });
-                              setNewLabel(""); setIsAddingLabel(false);
-                            }
-                            if (e.key === "Escape") setIsAddingLabel(false);
-                          }}
-                          onBlur={() => { if(!newLabel.trim()) setIsAddingLabel(false); }}
-                          placeholder="Label name..."
-                          className="text-[11px] bg-transparent border border-emerald-500/50 rounded-md px-2 py-1 focus:outline-none w-24 text-foreground"
-                        />
-                      ) : (
-                        <button onClick={() => setIsAddingLabel(true)} className="text-[11px] font-bold px-2 py-1 rounded-md border border-dashed border-border hover:border-emerald-500/50 text-muted transition flex items-center gap-1">
-                          <Plus className="w-3 h-3" /> Add
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Subtasks */}
-                  <div>
-                    <h4 className="text-[12px] font-bold text-muted uppercase tracking-wider mb-3 flex items-center justify-between">
-                      <span className="flex items-center gap-2"><CheckSquare className="w-3.5 h-3.5" /> Subtasks</span>
-                      <span className="text-[10px] font-medium lowercase">({selectedTask.subtasks?.filter(s=>s.completed).length || 0}/{selectedTask.subtasks?.length || 0})</span>
-                    </h4>
-                    <div className="space-y-1.5">
-                      {selectedTask.subtasks?.map(sub => (
-                        <div key={sub.id} className="flex items-start gap-2 group p-1.5 rounded-lg hover:bg-foreground/[0.03] transition">
-                          <button onClick={() => {
-                            const updated = selectedTask.subtasks!.map(s => s.id === sub.id ? { ...s, completed: !s.completed } : s);
-                            updateTask(selectedTask.id, { subtasks: updated });
-                          }} className="mt-0.5 text-muted hover:text-emerald-500 transition">
-                            {sub.completed ? <CheckSquare className="w-4 h-4 text-emerald-500" /> : <Square className="w-4 h-4" />}
-                          </button>
-                          <span className={`text-[13.5px] flex-1 leading-snug text-foreground/90 ${sub.completed ? "line-through text-muted" : ""}`}>
-                            {sub.title}
-                          </span>
-                          <button onClick={() => {
-                            const updated = selectedTask.subtasks!.filter(s => s.id !== sub.id);
-                            updateTask(selectedTask.id, { subtasks: updated });
-                          }} className="opacity-0 group-hover:opacity-100 text-muted hover:text-red-500 transition p-1">
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                      
-                      {addingSubtask ? (
-                        <div className="flex items-center gap-2 mt-2 p-1.5">
-                          <Square className="w-4 h-4 text-muted" />
-                          <input
-                            type="text" autoFocus value={newSubtask} onChange={(e) => setNewSubtask(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && newSubtask.trim()) {
-                                const updated = [...(selectedTask.subtasks || []), { id: Date.now().toString(), title: newSubtask.trim(), completed: false }];
-                                updateTask(selectedTask.id, { subtasks: updated });
-                                setNewSubtask(""); 
-                              }
-                              if (e.key === "Escape") setAddingSubtask(false);
-                            }}
-                            placeholder="Subtask title... (Press Enter)"
-                            className="flex-1 bg-transparent border-b border-emerald-500 text-[13.5px] py-1 focus:outline-none text-foreground"
-                          />
-                          <button onClick={() => setAddingSubtask(false)} className="text-muted"><X className="w-4 h-4"/></button>
-                        </div>
-                      ) : (
-                        <button onClick={() => setAddingSubtask(true)} className="text-[13px] text-muted hover:text-emerald-500 font-bold hover:underline flex items-center gap-2 mt-2 p-1.5">
-                          <Plus className="w-4 h-4" /> Add subtask
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Meta Data */}
-                  <div className="grid grid-cols-2 gap-4 pt-4 border-t border-border">
-                    <div>
-                      <h4 className="text-[12px] font-bold text-muted uppercase tracking-wider mb-2 flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5" /> Due Date
-                      </h4>
-                      <input 
-                        type="date"
-                        value={selectedTask.dueDate ? selectedTask.dueDate.split('T')[0] : ""}
-                        onChange={(e) => updateTask(selectedTask.id, { dueDate: e.target.value })}
-                        className={`text-[13px] font-medium bg-transparent border border-transparent hover:border-border rounded px-2 py-1 -ml-2 focus:border-emerald-500 focus:outline-none transition-colors ${getDueDateColor(selectedTask.dueDate)}`}
-                      />
-                    </div>
-                    <div>
-                      <h4 className="text-[12px] font-bold text-muted uppercase tracking-wider mb-2 flex items-center gap-2">
-                        <User className="w-3.5 h-3.5" /> Assignee
-                      </h4>
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-[10px] font-bold border border-emerald-500/30 overflow-hidden">
-                          {selectedTask.assignee?.image ? <img src={selectedTask.assignee.image} alt="" className="w-full h-full object-cover" /> : selectedTask.assignee?.name?.[0]?.toUpperCase() || "?"}
-                        </div>
-                        <select
-                          value={selectedTask.assigneeId || ""}
-                          onChange={(e) => updateTask(selectedTask.id, { assigneeId: e.target.value || null })}
-                          className="text-[13px] font-medium bg-transparent border border-transparent hover:border-border rounded px-1 -ml-1 py-0.5 focus:border-emerald-500 focus:outline-none transition-colors w-full max-w-[150px] truncate text-foreground"
-                        >
-                          <option value="">Unassigned</option>
-                          {team.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
-                          {team.length === 0 && selectedTask.assignee && (
-                            <option value={selectedTask.assignee.id}>{selectedTask.assignee.name}</option>
-                          )}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
+                <div>
+                  <p className="text-[12px] text-muted mb-1.5">Due date</p>
+                  <input type="date" value={selected.dueDate ? selected.dueDate.slice(0, 10) : ""} onChange={(e) => update(selected.id, { dueDate: e.target.value || null })} className={field} />
+                </div>
+                <div className="col-span-2">
+                  <p className="text-[12px] text-muted mb-1.5">Assignee</p>
+                  <select value={selected.assigneeId || ""} onChange={(e) => update(selected.id, { assigneeId: e.target.value || null, assignee: team.find((m) => m.id === e.target.value) || null })} className={field}>
+                    <option value="">Unassigned</option>
+                    {team.map((m) => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
+                  </select>
                 </div>
               </div>
 
-              {/* Comments Sidebar */}
-              <div className="w-full md:w-80 flex flex-col bg-foreground/[0.01] border-t md:border-t-0 md:border-l border-border">
-                <div className="p-4 border-b border-border flex items-center justify-between">
-                  <h4 className="text-[13px] font-bold flex items-center gap-2 text-foreground">
-                    <MessageSquare className="w-4 h-4 text-emerald-500" /> Comments
-                  </h4>
-                  <button onClick={() => setSelectedTask(null)} className="p-1 rounded-lg hover:bg-foreground/[0.06] transition flex-shrink-0 hidden md:block">
-                    <X className="w-4 h-4" />
-                  </button>
+              <div>
+                <p className="text-[12px] text-muted mb-1.5">Description</p>
+                <textarea
+                  value={selected.description || ""}
+                  onChange={(e) => setTasks((p) => p.map((t) => (t.id === selected.id ? { ...t, description: e.target.value } : t)))}
+                  onBlur={(e) => update(selected.id, { description: e.target.value })}
+                  rows={4}
+                  placeholder="Add more detail"
+                  className={`${field} h-auto py-2.5 resize-none`}
+                />
+              </div>
+
+              <div>
+                <p className="text-[12px] text-muted mb-1.5">Labels</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {selected.labels?.map((l) => (
+                    <span key={l} className="text-[12px] pl-2 pr-1 py-1 rounded-md bg-foreground/5 flex items-center gap-1">
+                      {l}
+                      <button onClick={() => update(selected.id, { labels: selected.labels!.filter((x) => x !== l) })} className="w-4 h-4 rounded hover:bg-foreground/10 flex items-center justify-center" aria-label={`Remove ${l}`}><X className="w-3 h-3" /></button>
+                    </span>
+                  ))}
+                  <input
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && label.trim()) {
+                        e.preventDefault();
+                        update(selected.id, { labels: [...(selected.labels || []), label.trim()] });
+                        setLabel("");
+                      }
+                    }}
+                    placeholder="Add label"
+                    className="h-7 w-24 px-2 text-[12px] bg-transparent border border-dashed border-border rounded-md focus:outline-none focus:border-emerald-600"
+                  />
                 </div>
-                
-                <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-                  {selectedTask.comments?.map(comment => (
-                    <div key={comment.id} className="flex gap-2.5">
-                      <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0 mt-0.5 overflow-hidden">
-                        {comment.user.image ? <img src={comment.user.image} alt="" className="w-full h-full object-cover" /> : comment.user.name?.[0]?.toUpperCase() || "?"}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-baseline gap-2 mb-1">
-                          <span className="text-[12px] font-bold text-foreground">{comment.user.name}</span>
-                          <span className="text-[10px] text-muted">{new Date(comment.createdAt).toLocaleDateString()}</span>
-                        </div>
-                        <p className="text-[12.5px] text-foreground/80 leading-relaxed bg-card border border-border/50 rounded-lg rounded-tl-sm p-2.5 shadow-sm">
-                          {comment.content}
-                        </p>
+              </div>
+
+              <div>
+                <p className="text-[12px] text-muted mb-2">Subtasks {selected.subtasks?.length ? `(${selected.subtasks.filter((s) => s.completed).length}/${selected.subtasks.length})` : ""}</p>
+                <div className="space-y-1">
+                  {selected.subtasks?.map((s) => (
+                    <div key={s.id} className="group flex items-center gap-2.5 py-1">
+                      <button onClick={() => update(selected.id, { subtasks: selected.subtasks!.map((x) => (x.id === s.id ? { ...x, completed: !x.completed } : x)) })} className="text-muted hover:text-emerald-600" aria-label="Toggle subtask">
+                        {s.completed ? <CheckSquare className="w-4 h-4 text-emerald-600" /> : <Square className="w-4 h-4" />}
+                      </button>
+                      <span className={`flex-1 text-[13px] ${s.completed ? "line-through text-muted" : ""}`}>{s.title}</span>
+                      <button onClick={() => update(selected.id, { subtasks: selected.subtasks!.filter((x) => x.id !== s.id) })} className="opacity-0 group-hover:opacity-100 text-muted hover:text-red-600" aria-label="Remove subtask"><X className="w-3.5 h-3.5" /></button>
+                    </div>
+                  ))}
+                </div>
+                <input
+                  value={subtask}
+                  onChange={(e) => setSubtask(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && subtask.trim()) {
+                      e.preventDefault();
+                      update(selected.id, { subtasks: [...(selected.subtasks || []), { id: Date.now().toString(), title: subtask.trim(), completed: false }] });
+                      setSubtask("");
+                    }
+                  }}
+                  placeholder="Add a subtask and press Enter"
+                  className={`${field} mt-2 h-9 text-[13px]`}
+                />
+              </div>
+
+              <div>
+                <p className="text-[12px] text-muted mb-2">Comments</p>
+                <div className="space-y-3">
+                  {selected.comments?.map((c) => (
+                    <div key={c.id} className="flex gap-2.5">
+                      <Avatar p={{ id: c.id, name: c.user.name, email: "?", image: c.user.image }} size={26} />
+                      <div className="min-w-0">
+                        <p className="text-[12px]"><span className="font-medium">{c.user.name || "User"}</span> <span className="text-muted">{new Date(c.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></p>
+                        <p className="text-[13px] mt-0.5 break-words">{c.content}</p>
                       </div>
                     </div>
                   ))}
-                  {(!selectedTask.comments || selectedTask.comments.length === 0) && (
-                    <p className="text-center text-[12px] text-muted py-8">No comments yet.</p>
-                  )}
+                  {!selected.comments?.length && <p className="text-[13px] text-muted">No comments yet.</p>}
                 </div>
-
-                <div className="p-3 border-t border-border bg-card">
-                  <form onSubmit={(e) => {
+                <form
+                  onSubmit={(e) => {
                     e.preventDefault();
-                    if (!newComment.trim()) return;
-                    const comment = { id: Date.now().toString(), content: newComment.trim(), createdAt: new Date().toISOString(), user: { name: session?.user?.name || "User", image: session?.user?.image || null } };
-                    const updated = [...(selectedTask.comments || []), comment];
-                    updateTask(selectedTask.id, { comments: updated });
-                    setNewComment("");
-                  }} className="relative">
-                    <input
-                      type="text" value={newComment} onChange={(e) => setNewComment(e.target.value)}
-                      placeholder="Write a comment..."
-                      className="w-full rounded-xl border border-border bg-foreground/[0.04] pl-3 pr-10 py-2.5 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-emerald-500/40 transition"
-                    />
-                    <button type="submit" disabled={!newComment.trim()} className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-emerald-500 hover:bg-emerald-500/10 rounded-lg disabled:opacity-50 transition">
-                      <Send className="w-4 h-4" />
-                    </button>
-                  </form>
-                </div>
+                    if (!comment.trim()) return;
+                    const entry = { id: Date.now().toString(), content: comment.trim(), createdAt: new Date().toISOString(), user: { name: session?.user?.name || "User", image: session?.user?.image || null } };
+                    update(selected.id, { comments: [...(selected.comments || []), entry] });
+                    setComment("");
+                  }}
+                  className="relative mt-3"
+                >
+                  <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment" className={`${field} pr-10`} />
+                  <button type="submit" disabled={!comment.trim()} className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md text-emerald-600 hover:bg-emerald-600/10 disabled:opacity-40 flex items-center justify-center" aria-label="Send comment"><Send className="w-4 h-4" /></button>
+                </form>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

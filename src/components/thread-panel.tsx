@@ -134,11 +134,11 @@ export function ThreadPanel({
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: 400, opacity: 0 }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="fixed md:relative right-0 top-0 h-full w-full md:w-96 border-l border-border bg-background flex flex-col z-50 md:z-0 shadow-2xl md:shadow-none"
+        className="fixed md:relative right-0 top-0 h-full w-full md:w-96 border-l border-border bg-background flex flex-col z-50 md:z-0 shadow-xl md:shadow-none"
       >
         <header className="flex items-center justify-between p-4 border-b border-border flex-shrink-0">
           <h3 className="font-semibold flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-blue-500" />
+            <MessageSquare className="w-4 h-4 text-emerald-600" />
             Thread
           </h3>
           <button
@@ -153,7 +153,7 @@ export function ThreadPanel({
           {/* Parent message */}
           <div className="pb-4 border-b border-border">
             <div className="flex gap-3">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-sm font-semibold flex-shrink-0 overflow-hidden text-white">
+              <div className="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center text-sm font-semibold flex-shrink-0 overflow-hidden text-white">
                 {parentMessage.user?.image ? (
                   <img
                     src={parentMessage.user.image}
@@ -186,7 +186,7 @@ export function ThreadPanel({
           {/* Replies */}
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
             </div>
           ) : replies.length === 0 ? (
             <div className="text-center py-8 text-muted text-sm">
@@ -197,7 +197,7 @@ export function ThreadPanel({
               const isMe = reply.userId === session?.user?.id;
               return (
                 <div key={reply.id} className="flex gap-3">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-semibold flex-shrink-0 overflow-hidden text-white">
+                  <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-xs font-semibold flex-shrink-0 overflow-hidden text-white">
                     {reply.user?.image ? (
                       <img
                         src={reply.user.image}
@@ -213,7 +213,7 @@ export function ThreadPanel({
                       <span className="font-semibold text-sm">
                         {reply.user?.name || "User"}
                         {isMe && (
-                          <span className="text-xs text-blue-500 ml-2">
+                          <span className="text-xs text-emerald-600 ml-2">
                             (you)
                           </span>
                         )}
@@ -251,7 +251,7 @@ export function ThreadPanel({
             <button
               type="submit"
               disabled={!input.trim() || sending}
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 p-2.5 text-white font-semibold hover:from-blue-500 hover:to-indigo-500 transition disabled:opacity-50"
+              className="rounded-xl bg-emerald-600 p-2.5 text-white font-semibold hover:from-blue-500 hover:to-indigo-500 transition disabled:opacity-50"
             >
               {sending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

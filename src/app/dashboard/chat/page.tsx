@@ -123,7 +123,7 @@ function renderContent(text: string) {
   return parts.map((part, i) => {
     if (urlRegex.test(part)) {
       return (
-        <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-emerald-500 hover:text-emerald-400 underline underline-offset-2 break-all font-medium" onClick={(e) => e.stopPropagation()}>
+        <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-400 underline underline-offset-2 break-all font-medium" onClick={(e) => e.stopPropagation()}>
           {part}
         </a>
       );
@@ -145,6 +145,8 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [loadingConvos, setLoadingConvos] = useState(true);
+  const [convoQuery, setConvoQuery] = useState("");
+  const [dragging, setDragging] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [showNewDm, setShowNewDm] = useState(false);
   const [search, setSearch] = useState("");
@@ -513,6 +515,12 @@ export default function ChatPage() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
+  async function sendDroppedFile(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { toast.error("File too large. Max 10MB."); return; }
+    await uploadAndSendFile(file);
+  }
+
   async function toggleReaction(messageId: string, emoji: string) {
     if (!activeId || !session?.user?.id) return;
     setEmojiPickerFor(null);
@@ -678,33 +686,48 @@ export default function ChatPage() {
   const active = conversations.find((c) => c.id === activeId);
   const mentionableUsers = active ? (active.isGroup ? active.members : active.otherUser ? [active.otherUser] : []) : [];
   const filteredMentions = mentionableUsers.filter(u => (u.name || u.email).toLowerCase().includes(mentionFilter));
+  const filteredConvos = convoQuery.trim()
+    ? conversations.filter((c) => c.displayName?.toLowerCase().includes(convoQuery.trim().toLowerCase()))
+    : conversations;
+
   return (
     <div className="flex h-full relative overflow-hidden bg-background">
       {/* ===================== SIDEBAR ===================== */}
       <aside className={`${activeId ? "hidden lg:flex" : "flex"} w-full lg:w-72 lg:flex border-r border-border flex-col flex-shrink-0 absolute lg:relative inset-0 lg:inset-auto z-10 bg-background`}>
         <div className="px-4 py-3.5 border-b border-border flex items-center justify-between">
           <h2 className="text-[15px] font-semibold tracking-tight flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-emerald-500" /> Messages
+            <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Messages
           </h2>
           <button onClick={() => setShowNewDm(true)} className="p-1.5 rounded-lg hover:bg-foreground/[0.06] text-muted hover:text-foreground transition" title="New conversation">
             <Plus className="w-4 h-4" />
           </button>
         </div>
 
+        {conversations.length > 0 && (
+          <div className="px-3 py-2.5 border-b border-border">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted" />
+              <input value={convoQuery} onChange={(e) => setConvoQuery(e.target.value)} placeholder="Search conversations" className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-card text-[12.5px] focus:outline-none focus:border-emerald-600" />
+            </div>
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto">
           {loadingConvos ? (
             <div className="flex items-center justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-muted" /></div>
           ) : conversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-3"><MessageSquare className="w-7 h-7 text-emerald-500" /></div>
+              <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-3"><MessageSquare className="w-7 h-7 text-emerald-600 dark:text-emerald-400" /></div>
               <p className="text-sm font-semibold text-foreground mb-1">No conversations yet</p>
               <p className="text-xs text-muted mb-4 leading-relaxed">Start a chat with a teammate to begin collaborating.</p>
-              <button onClick={() => setShowNewDm(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-semibold hover:bg-emerald-600 transition">
+              <button onClick={() => setShowNewDm(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition">
                 <Plus className="w-3.5 h-3.5" /> New conversation
               </button>
             </div>
+          ) : filteredConvos.length === 0 ? (
+            <p className="text-center text-[12.5px] text-muted py-10">No matches</p>
           ) : (
-            conversations.map((c) => {
+            filteredConvos.map((c) => {
               const presence = !c.isGroup && c.otherUser ? getPresence(c.otherUser) : { isOnline: false, label: "" };
               const isActive = activeId === c.id;
               const isUnread = unreadIds.has(c.id);
@@ -712,17 +735,17 @@ export default function ChatPage() {
               return (
                 <button key={c.id} onClick={() => setActiveId(c.id)} className={`w-full text-left px-4 py-2.5 border-l-2 transition flex items-center gap-3 ${isActive ? "border-emerald-500 bg-foreground/[0.04]" : "border-transparent hover:bg-foreground/[0.025]"}`}>
                   <div className="relative flex-shrink-0">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-[13px] font-semibold overflow-hidden text-white">
+                    <div className="w-9 h-9 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[13px] font-semibold overflow-hidden">
                       {c.isGroup ? <Users className="w-4 h-4" /> : c.displayImage ? <img src={c.displayImage} alt={c.displayName} className="w-full h-full object-cover" /> : c.displayName?.[0]?.toUpperCase() || "?"}
                     </div>
-                    {!c.isGroup && presence.isOnline && <div className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-background" />}
+                    {!c.isGroup && presence.isOnline && <div className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-600 ring-2 ring-background" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="text-[13.5px] font-medium truncate text-foreground flex items-center gap-1.5">
                         {c.displayName}
                         {c.isGroup && <span className="text-[11px] text-muted ml-1 font-normal">· {c.memberCount}</span>}
-                        {isUnread && !isActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />}
+                        {isUnread && !isActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 flex-shrink-0" />}
                       </p>
                       {c.lastMessage?.createdAt && (
                         <span className="text-[10.5px] text-muted/70 flex-shrink-0">
@@ -730,7 +753,7 @@ export default function ChatPage() {
                         </span>
                       )}
                     </div>
-                    <p className={`text-[12px] truncate mt-0.5 ${!c.isGroup && presence.isOnline ? "text-emerald-500" : "text-muted"}`}>
+                    <p className={`text-[12px] truncate mt-0.5 ${!c.isGroup && presence.isOnline ? "text-emerald-600 dark:text-emerald-400" : "text-muted"}`}>
                       {!c.isGroup && c.otherUser ? presence.label : c.lastMessage?.content || "No messages yet"}
                     </p>
                   </div>
@@ -743,25 +766,35 @@ export default function ChatPage() {
 
       {/* ===================== MAIN PANEL ===================== */}
       {active ? (
-        <div className={`${activeId ? "flex" : "hidden lg:flex"} flex-1 flex-col min-w-0 relative`}>
+        <div
+          className={`${activeId ? "flex" : "hidden lg:flex"} flex-1 flex-col min-w-0 relative`}
+          onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); sendDroppedFile(e.dataTransfer.files?.[0]); }}
+        >
+          {dragging && (
+            <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-emerald-600 bg-emerald-600/10 flex items-center justify-center pointer-events-none">
+              <p className="text-[14px] font-medium text-emerald-700 dark:text-emerald-400">Drop a file to send it</p>
+            </div>
+          )}
           {/* Header */}
           <header className="border-b border-border px-3 md:px-5 py-3 flex items-center gap-2 flex-shrink-0 bg-background z-10">
             <button onClick={() => setActiveId(null)} className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-foreground/[0.06] transition flex-shrink-0" aria-label="Back to chats">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
             </button>
             <div className="relative flex-shrink-0">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-[13px] font-semibold overflow-hidden text-white">
+              <div className="w-9 h-9 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[13px] font-semibold overflow-hidden">
                 {active.isGroup ? <Users className="w-4 h-4" /> : active.displayImage ? <img src={active.displayImage} alt={active.displayName} className="w-full h-full object-cover" /> : active.displayName?.[0]?.toUpperCase() || "?"}
               </div>
-              {!active.isGroup && active.otherUser && getPresence(active.otherUser).isOnline && <div className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-background" />}
+              {!active.isGroup && active.otherUser && getPresence(active.otherUser).isOnline && <div className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-600 ring-2 ring-background" />}
             </div>
             <div className="flex-1 min-w-0">
               <h1 className="text-[14.5px] font-semibold tracking-tight truncate">{active.displayName}</h1>
-              <p className={`text-[11.5px] truncate ${!active.isGroup && active.otherUser && getPresence(active.otherUser).isOnline ? "text-emerald-500" : "text-muted"}`}>
+              <p className={`text-[11.5px] truncate ${!active.isGroup && active.otherUser && getPresence(active.otherUser).isOnline ? "text-emerald-600 dark:text-emerald-400" : "text-muted"}`}>
                 {active.isGroup ? `${active.memberCount} members` : active.otherUser ? getPresence(active.otherUser).label : ""}
               </p>
             </div>
-            <button onClick={() => setShowAIPanel(!showAIPanel)} className={`p-2 rounded-lg transition flex-shrink-0 ${showAIPanel ? "bg-emerald-500/10 text-emerald-500" : "hover:bg-foreground/[0.06] text-muted"}`} title="AI Assistant"><Sparkles className="w-[18px] h-[18px]" /></button>
+            <button onClick={() => setShowAIPanel(!showAIPanel)} className={`p-2 rounded-lg transition flex-shrink-0 ${showAIPanel ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "hover:bg-foreground/[0.06] text-muted"}`} title="AI Assistant"><Sparkles className="w-[18px] h-[18px]" /></button>
             <button onClick={() => setShowSearch(true)} className="p-2 rounded-lg hover:bg-foreground/[0.06] text-muted transition flex-shrink-0" title="Search messages"><Search className="w-[18px] h-[18px]" /></button>
             <button onClick={() => startCall("voice")} className="hidden sm:flex p-2 rounded-lg hover:bg-foreground/[0.06] text-muted transition flex-shrink-0" title="Voice call"><Phone className="w-[18px] h-[18px]" /></button>
             <button onClick={() => startCall("video")} className="p-2 rounded-lg hover:bg-foreground/[0.06] text-muted transition flex-shrink-0" title="Video call"><Video className="w-[18px] h-[18px]" /></button>
@@ -771,7 +804,7 @@ export default function ChatPage() {
               {showHeaderMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowHeaderMenu(false)} />
-                  <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-border bg-card shadow-2xl py-1 z-50 overflow-hidden">
+                  <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-border bg-card shadow-xl py-1 z-50 overflow-hidden">
                     <button onClick={() => { setShowHeaderMenu(false); setShowSearch(true); }} className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-foreground/[0.06] text-left transition"><Search className="w-4 h-4 text-muted" /> Search messages</button>
                     <button onClick={markAsUnread} className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-foreground/[0.06] text-left transition"><Mail className="w-4 h-4 text-muted" /> Mark as unread</button>
                     <button onClick={() => { setShowHeaderMenu(false); toast.success("Notifications muted"); }} className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-foreground/[0.06] text-left transition"><BellOff className="w-4 h-4 text-muted" /> Mute notifications</button>
@@ -798,10 +831,10 @@ export default function ChatPage() {
           {/* Messages Area */}
           <div className="flex-1 overflow-y-auto px-3 md:px-6 py-4 relative" ref={scrollContainerRef} onScroll={handleScroll}>
             {loadingMessages ? (
-              <div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-emerald-500" /></div>
+              <div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-emerald-600 dark:text-emerald-400" /></div>
             ) : messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center px-6">
-                <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-4"><MessageSquare className="w-8 h-8 text-emerald-500" /></div>
+                <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-4"><MessageSquare className="w-8 h-8 text-emerald-600 dark:text-emerald-400" /></div>
                 <p className="text-[15px] font-semibold text-foreground mb-1">No messages yet</p>
                 <p className="text-[13px] text-muted max-w-xs leading-relaxed">Say hello to {active.displayName}. Your conversation starts here.</p>
               </div>
@@ -845,7 +878,7 @@ export default function ChatPage() {
                         >
                           <div className="w-8 flex-shrink-0">
                             {!grouped && (
-                              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-[11px] font-semibold overflow-hidden text-white">
+                              <div className="w-8 h-8 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[11px] font-semibold overflow-hidden">
                                 {msg.user?.image ? <img src={msg.user.image} alt="" className="w-full h-full object-cover" /> : msg.user?.name?.[0]?.toUpperCase() || "?"}
                               </div>
                             )}
@@ -877,7 +910,7 @@ export default function ChatPage() {
 
                             {msg.fileUrl && !isImage && !isAudio && (
                               <a href={msg.fileUrl} download={msg.fileName || "file"} className={`mt-0.5 inline-flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border border-border bg-card hover:bg-foreground/[0.02] transition max-w-sm shadow-sm group/file ${isMe ? "ml-auto" : ""}`}>
-                                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center flex-shrink-0"><FileText className="w-4 h-4 text-emerald-500" /></div>
+                                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center flex-shrink-0"><FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /></div>
                                 <div className="flex-1 min-w-0">
                                   <p className="text-[13px] font-medium truncate">{msg.fileName || "File"}</p>
                                   <p className="text-[11px] text-muted">Click to download</p>
@@ -920,7 +953,7 @@ export default function ChatPage() {
                             )}
 
                             {replyCount > 0 && (
-                              <button onClick={() => setOpenThread(msg)} className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-emerald-500 hover:text-emerald-400 transition">
+                              <button onClick={() => setOpenThread(msg)} className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-400 transition">
                                 <MessageCircle className="w-3.5 h-3.5" /> {replyCount} {replyCount === 1 ? "reply" : "replies"}
                               </button>
                             )}
@@ -930,7 +963,7 @@ export default function ChatPage() {
                                 {msg.pending ? (
                                   <><Clock className="w-3 h-3" /><span>Sending...</span></>
                                 ) : msg.readAt ? (
-                                  <><CheckCheck className="w-3.5 h-3.5 text-emerald-500" /><span>Read</span></>
+                                  <><CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /><span>Read</span></>
                                 ) : (
                                   <><Check className="w-3.5 h-3.5" /><span>Sent</span></>
                                 )}
@@ -959,7 +992,7 @@ export default function ChatPage() {
                           {emojiPickerFor === msg.id && (
                             <>
                               <div className="fixed inset-0 z-40" onClick={() => setEmojiPickerFor(null)} />
-                              <div className={`absolute ${isMe ? "right-0" : "left-0"} top-full mt-1 p-2 rounded-xl bg-card border border-border shadow-2xl z-50 w-[280px]`}>
+                              <div className={`absolute ${isMe ? "right-0" : "left-0"} top-full mt-1 p-2 rounded-xl bg-card border border-border shadow-xl z-50 w-[280px]`}>
                                 <div className="grid grid-cols-8 gap-0.5 max-h-44 overflow-y-auto custom-scrollbar">
                                   {FULL_EMOJIS.map((emoji) => (
                                     <button key={emoji} onClick={(e) => { e.stopPropagation(); toggleReaction(msg.id, emoji); }} className="w-8 h-8 rounded hover:bg-foreground/[0.08] transition text-base flex items-center justify-center active:scale-90">
@@ -1008,7 +1041,7 @@ export default function ChatPage() {
               
               <AnimatePresence>
                 {showMentions && filteredMentions.length > 0 && (
-                  <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute bottom-full left-0 mb-2 w-64 bg-card border border-border shadow-2xl rounded-xl overflow-hidden z-50">
+                  <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute bottom-full left-0 mb-2 w-64 bg-card border border-border shadow-xl rounded-xl overflow-hidden z-50">
                     <div className="p-2 border-b border-border bg-foreground/[0.02]">
                       <p className="text-[10px] font-semibold text-muted uppercase tracking-wider flex items-center gap-1.5"><AtSign className="w-3 h-3" /> Mention someone</p>
                     </div>
@@ -1041,6 +1074,10 @@ export default function ChatPage() {
                   ref={textareaRef}
                   value={input}
                   onChange={handleInputChange}
+                  onPaste={(e) => {
+                    const file = e.clipboardData.files?.[0];
+                    if (file) { e.preventDefault(); sendDroppedFile(file); }
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
@@ -1059,7 +1096,7 @@ export default function ChatPage() {
                   <Smile className="w-[18px] h-[18px] text-muted" />
                 </button>
 
-                <button type="submit" disabled={(!input.trim() && !isRecording) || sending} className="rounded-full bg-emerald-500 text-white w-9 h-9 flex items-center justify-center hover:bg-emerald-600 transition disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0 shadow-sm active:scale-95" title="Send">
+                <button type="submit" disabled={(!input.trim() && !isRecording) || sending} className="rounded-full bg-emerald-600 text-white w-9 h-9 flex items-center justify-center hover:bg-emerald-700 transition disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0 shadow-sm active:scale-95" title="Send">
                   {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 -ml-0.5" />}
                 </button>
               </div>
@@ -1067,7 +1104,7 @@ export default function ChatPage() {
               {emojiPickerFor === "__composer__" && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setEmojiPickerFor(null)} />
-                  <div className="absolute bottom-16 right-0 p-2 rounded-xl bg-card border border-border shadow-2xl z-50 w-[300px]">
+                  <div className="absolute bottom-16 right-0 p-2 rounded-xl bg-card border border-border shadow-xl z-50 w-[300px]">
                     <div className="grid grid-cols-8 gap-0.5 max-h-48 overflow-y-auto custom-scrollbar">
                       {FULL_EMOJIS.map((emoji) => (
                         <button key={emoji} type="button" onClick={() => { setInput((v) => v + emoji); setEmojiPickerFor(null); }} className="w-8 h-8 rounded hover:bg-foreground/[0.08] transition text-base flex items-center justify-center active:scale-90">
@@ -1084,10 +1121,10 @@ export default function ChatPage() {
       ) : (
         <div className="flex-1 flex items-center justify-center bg-background">
           <div className="text-center max-w-sm px-6">
-            <div className="w-20 h-20 rounded-3xl bg-emerald-500/10 flex items-center justify-center mx-auto mb-5"><MessageSquare className="w-10 h-10 text-emerald-500" /></div>
+            <div className="w-20 h-20 rounded-2xl bg-emerald-500/10 flex items-center justify-center mx-auto mb-5"><MessageSquare className="w-10 h-10 text-emerald-600 dark:text-emerald-400" /></div>
             <h2 className="text-lg font-semibold text-foreground mb-1.5 tracking-tight">Your conversations</h2>
             <p className="text-[13.5px] text-muted leading-relaxed mb-5">Select a conversation from the sidebar, or start a new one to begin.</p>
-            <button onClick={() => setShowNewDm(true)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 text-white text-[13px] font-semibold hover:bg-emerald-600 transition shadow-sm active:scale-95">
+            <button onClick={() => setShowNewDm(true)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-[13px] font-semibold hover:bg-emerald-700 transition shadow-sm active:scale-95">
               <Plus className="w-4 h-4" /> New conversation
             </button>
           </div>
@@ -1107,18 +1144,18 @@ export default function ChatPage() {
       {/* Image Preview */}
       <AnimatePresence>
         {previewImage && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[120] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setPreviewImage(null)}>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[120] bg-black/90 flex items-center justify-center p-4" onClick={() => setPreviewImage(null)}>
             <button onClick={() => setPreviewImage(null)} className="absolute top-4 right-4 p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition active:scale-95" aria-label="Close"><X className="w-5 h-5" /></button>
             <a href={previewImage} download onClick={(e) => e.stopPropagation()} className="absolute top-4 right-16 p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition active:scale-95" aria-label="Download"><Download className="w-5 h-5" /></a>
-            <motion.img initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} src={previewImage} alt="Preview" className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" onClick={(e) => e.stopPropagation()} />
+            <motion.img initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} src={previewImage} alt="Preview" className="max-w-full max-h-full object-contain rounded-lg shadow-xl" onClick={(e) => e.stopPropagation()} />
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Pinned List */}
       {showPinnedList && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4" onClick={() => setShowPinnedList(false)}>
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-card shadow-2xl overflow-hidden max-h-[75vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[100] bg-black/60 flex items-start justify-center pt-[10vh] px-4" onClick={() => setShowPinnedList(false)}>
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card shadow-xl overflow-hidden max-h-[75vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="font-semibold text-[14px] flex items-center gap-2"><Pin className="w-4 h-4 text-yellow-500 fill-yellow-500" /> Pinned messages</h3>
               <button onClick={() => setShowPinnedList(false)} className="p-1 rounded-lg hover:bg-foreground/[0.06] transition active:scale-95"><X className="w-4 h-4" /></button>
@@ -1150,8 +1187,8 @@ export default function ChatPage() {
       {/* Action Sheet */}
       <AnimatePresence>
         {actionSheetMsg && (
-          <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-end lg:items-center justify-center" onClick={() => setActionSheetMsg(null)}>
-            <motion.div initial={{ y: 300, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 300, opacity: 0 }} transition={{ type: "spring", damping: 30, stiffness: 300 }} onClick={(e) => e.stopPropagation()} className="w-full lg:max-w-sm bg-card border-t lg:border border-border rounded-t-3xl lg:rounded-2xl shadow-2xl overflow-hidden pb-4 lg:pb-0">
+          <div className="fixed inset-0 z-[100] bg-black/60 flex items-end lg:items-center justify-center" onClick={() => setActionSheetMsg(null)}>
+            <motion.div initial={{ y: 300, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 300, opacity: 0 }} transition={{ type: "spring", damping: 30, stiffness: 300 }} onClick={(e) => e.stopPropagation()} className="w-full lg:max-w-sm bg-card border-t lg:border border-border rounded-t-3xl lg:rounded-2xl shadow-xl overflow-hidden pb-4 lg:pb-0">
               <div className="lg:hidden flex justify-center pt-3 pb-1"><div className="w-10 h-1 rounded-full bg-muted/40" /></div>
               <div className="px-5 py-4 border-b border-border">
                 <p className="text-[11px] text-muted mb-1">{actionSheetMsg.user?.name || "User"}</p>
@@ -1169,7 +1206,7 @@ export default function ChatPage() {
               </div>
               <div className="p-2">
                 <button onClick={() => openTaskFromMessage(actionSheetMsg)} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-foreground/[0.04] transition text-left active:scale-[0.98]">
-                  <CheckSquare className="w-5 h-5 text-emerald-500" /><span className="text-[13.5px] font-medium">Turn into task</span>
+                  <CheckSquare className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /><span className="text-[13.5px] font-medium">Turn into task</span>
                 </button>
                 <button onClick={() => { setForwardMsg(actionSheetMsg); setActionSheetMsg(null); }} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-foreground/[0.04] transition text-left active:scale-[0.98]">
                   <Forward className="w-5 h-5 text-muted" /><span className="text-[13.5px] font-medium">Forward message</span>
@@ -1186,7 +1223,7 @@ export default function ChatPage() {
                 </button>
                 {actionSheetMsg.userId === session?.user?.id && actionSheetMsg.content && (
                   <button onClick={() => startEditing(actionSheetMsg)} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-foreground/[0.04] transition text-left active:scale-[0.98]">
-                    <Pencil className="w-5 h-5 text-emerald-500" /><span className="text-[13.5px] font-medium">Edit message</span>
+                    <Pencil className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /><span className="text-[13.5px] font-medium">Edit message</span>
                   </button>
                 )}
                 {actionSheetMsg.userId === session?.user?.id && (
@@ -1206,10 +1243,10 @@ export default function ChatPage() {
       {/* Forward Modal */}
       <AnimatePresence>
         {forwardMsg && (
-          <div className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex items-center justify-center px-4" onClick={() => setForwardMsg(null)}>
-            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+          <div className="fixed inset-0 z-[110] bg-black/60 flex items-center justify-center px-4" onClick={() => setForwardMsg(null)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-card border border-border rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[80vh]">
               <div className="flex items-center justify-between p-4 border-b border-border">
-                <h3 className="font-semibold text-[14px] flex items-center gap-2"><Forward className="w-4 h-4 text-emerald-500" /> Forward to...</h3>
+                <h3 className="font-semibold text-[14px] flex items-center gap-2"><Forward className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Forward to...</h3>
                 <button onClick={() => setForwardMsg(null)} className="p-1 rounded-lg hover:bg-foreground/[0.06] transition active:scale-95"><X className="w-4 h-4" /></button>
               </div>
               <div className="flex-1 overflow-y-auto p-2 custom-scrollbar">
@@ -1230,11 +1267,11 @@ export default function ChatPage() {
       {/* Task Modal */}
       <AnimatePresence>
         {taskFromMessage && (
-          <div className="fixed inset-0 z-[110] bg-black/70 backdrop-blur-sm flex items-end lg:items-center justify-center" onClick={() => !creatingTask && setTaskFromMessage(null)}>
-            <motion.div initial={{ y: 400, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 400, opacity: 0 }} transition={{ type: "spring", damping: 30, stiffness: 300 }} onClick={(e) => e.stopPropagation()} className="w-full lg:max-w-lg bg-card border-t lg:border border-border rounded-t-3xl lg:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col">
+          <div className="fixed inset-0 z-[110] bg-black/70 flex items-end lg:items-center justify-center" onClick={() => !creatingTask && setTaskFromMessage(null)}>
+            <motion.div initial={{ y: 400, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 400, opacity: 0 }} transition={{ type: "spring", damping: 30, stiffness: 300 }} onClick={(e) => e.stopPropagation()} className="w-full lg:max-w-lg bg-card border-t lg:border border-border rounded-t-3xl lg:rounded-2xl shadow-xl max-h-[90vh] flex flex-col">
               <div className="lg:hidden flex justify-center pt-3 pb-1 flex-shrink-0"><div className="w-10 h-1 rounded-full bg-muted/40" /></div>
               <div className="flex items-center justify-between px-5 py-4 border-b border-border flex-shrink-0">
-                <h3 className="font-semibold text-[14px] flex items-center gap-2"><CheckSquare className="w-4 h-4 text-emerald-500" /> Create task</h3>
+                <h3 className="font-semibold text-[14px] flex items-center gap-2"><CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Create task</h3>
                 <button onClick={() => setTaskFromMessage(null)} disabled={creatingTask} className="p-1.5 rounded-lg hover:bg-foreground/[0.06] transition disabled:opacity-50 active:scale-95"><X className="w-4 h-4" /></button>
               </div>
               <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
@@ -1270,7 +1307,7 @@ export default function ChatPage() {
               </div>
               <div className="p-4 border-t border-border flex-shrink-0 flex gap-2 pb-6 lg:pb-4">
                 <button onClick={() => setTaskFromMessage(null)} disabled={creatingTask} className="flex-1 py-3 rounded-xl border border-border hover:bg-foreground/[0.04] transition text-[13px] font-medium disabled:opacity-50 active:scale-95">Cancel</button>
-                <button onClick={createTaskFromMessage} disabled={creatingTask || !taskForm.title.trim()} className="flex-1 py-3 rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 transition text-[13px] font-semibold disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm active:scale-95">
+                <button onClick={createTaskFromMessage} disabled={creatingTask || !taskForm.title.trim()} className="flex-1 py-3 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition text-[13px] font-semibold disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm active:scale-95">
                   {creatingTask ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating…</> : "Create task"}
                 </button>
               </div>
@@ -1281,8 +1318,8 @@ export default function ChatPage() {
 
       {/* New DM Modal */}
       {showNewDm && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4" onClick={() => { setShowNewDm(false); setSelectedUsers([]); setSearch(""); setSearchResults([]); setGroupName(""); }}>
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[100] bg-black/60 flex items-start justify-center pt-[10vh] px-4" onClick={() => { setShowNewDm(false); setSelectedUsers([]); setSearch(""); setSearchResults([]); setGroupName(""); }}>
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card shadow-xl overflow-hidden max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="font-semibold text-[14px]">{selectedUsers.length > 1 ? `New group (${selectedUsers.length})` : "New message"}</h3>
               <button type="button" onClick={(e) => { e.stopPropagation(); setShowNewDm(false); setSelectedUsers([]); setSearch(""); setSearchResults([]); setGroupName(""); }} className="p-1 rounded-lg hover:bg-foreground/[0.06] transition active:scale-95"><X className="w-4 h-4" /></button>
@@ -1318,14 +1355,14 @@ export default function ChatPage() {
                   const selected = selectedUsers.some((u) => u.id === user.id);
                   return (
                     <div key={user.id} role="button" tabIndex={0} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); toggleUser(user); }} className={`w-full text-left p-3 hover:bg-foreground/[0.04] transition flex items-center gap-3 border-b border-border/40 cursor-pointer select-none ${selected ? "bg-emerald-500/10" : ""}`}>
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-[13px] font-semibold flex-shrink-0 overflow-hidden text-white pointer-events-none">
+                      <div className="w-9 h-9 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[13px] font-semibold flex-shrink-0 overflow-hidden pointer-events-none">
                         {user.image ? <img src={user.image} alt="" className="w-full h-full object-cover" /> : user.name?.[0]?.toUpperCase() || "?"}
                       </div>
                       <div className="flex-1 min-w-0 pointer-events-none">
                         <p className="text-[13px] font-medium truncate">{user.name || user.email}</p>
                         <p className="text-[11.5px] text-muted truncate">{user.email}</p>
                       </div>
-                      {selected && <div className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center flex-shrink-0"><Check className="w-3 h-3 text-white" /></div>}
+                      {selected && <div className="w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center flex-shrink-0"><Check className="w-3 h-3 text-white" /></div>}
                     </div>
                   );
                 })
@@ -1333,7 +1370,7 @@ export default function ChatPage() {
             </div>
             {selectedUsers.length > 0 && (
               <div className="p-4 border-t border-border">
-                <button onClick={startConversation} className="w-full rounded-xl bg-emerald-500 text-white py-3 font-semibold text-[13px] hover:bg-emerald-600 transition shadow-sm active:scale-[0.98]">
+                <button onClick={startConversation} className="w-full rounded-xl bg-emerald-600 text-white py-3 font-semibold text-[13px] hover:bg-emerald-700 transition shadow-sm active:scale-[0.98]">
                   {selectedUsers.length > 1 ? `Create group with ${selectedUsers.length} people` : `Chat with ${selectedUsers[0].name || selectedUsers[0].email}`}
                 </button>
               </div>
@@ -1344,8 +1381,8 @@ export default function ChatPage() {
 
       {/* Search Modal */}
       {showSearch && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4" onClick={() => { setShowSearch(false); setMsgSearch(""); setSearchMsgResults([]); }}>
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-card shadow-2xl overflow-hidden max-h-[75vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[100] bg-black/60 flex items-start justify-center pt-[10vh] px-4" onClick={() => { setShowSearch(false); setMsgSearch(""); setSearchMsgResults([]); }}>
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card shadow-xl overflow-hidden max-h-[75vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3 p-4 border-b border-border">
               <Search className="w-4 h-4 text-muted flex-shrink-0" />
               <input type="text" value={msgSearch} onChange={(e) => setMsgSearch(e.target.value)} placeholder="Search messages…" autoFocus className="flex-1 bg-transparent text-foreground placeholder:text-muted focus:outline-none text-[14px]" />
@@ -1373,7 +1410,7 @@ export default function ChatPage() {
                     className="w-full text-left p-3 hover:bg-foreground/[0.04] transition border-b border-border/40 cursor-pointer select-none"
                   >
                     <div className="flex items-center gap-2 mb-1">
-                      <div className="w-6 h-6 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-[10px] font-semibold flex-shrink-0 text-white pointer-events-none">
+                      <div className="w-6 h-6 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[10px] font-semibold flex-shrink-0 pointer-events-none">
                         {msg.user?.name?.[0]?.toUpperCase() || "?"}
                       </div>
                       <span className="text-[11.5px] font-medium truncate pointer-events-none">{msg.user?.name || "User"}</span>

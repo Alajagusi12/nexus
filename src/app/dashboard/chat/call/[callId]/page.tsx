@@ -319,7 +319,7 @@ export default function CallPage() {
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          className={`absolute bottom-6 right-6 rounded-2xl overflow-hidden border-2 shadow-2xl ${
+          className={`absolute bottom-6 right-6 rounded-2xl overflow-hidden border-2 shadow-xl ${
             sharing
               ? "border-blue-500 w-64 h-40"
               : "border-white/20 w-48 h-36"
